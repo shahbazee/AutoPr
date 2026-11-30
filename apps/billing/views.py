@@ -1,0 +1,41 @@
+from datetime import date
+
+from django.shortcuts import get_object_or_404
+from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated
+
+from .models import CreditBalance, UsageRecord
+from .serializers import CreditBalanceSerializer, UsageRecordSerializer
+
+
+class UsageListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = UsageRecordSerializer
+
+    def get_queryset(self):
+        queryset = UsageRecord.objects.filter(user=self.request.user)
+        date_from = self.request.query_params.get("from")
+        date_to = self.request.query_params.get("to")
+        if date_from:
+            try:
+                start = date.fromisoformat(date_from)
+            except ValueError:
+                start = None
+            if start:
+                queryset = queryset.filter(created_at__date__gte=start)
+        if date_to:
+            try:
+                end = date.fromisoformat(date_to)
+            except ValueError:
+                end = None
+            if end:
+                queryset = queryset.filter(created_at__date__lte=end)
+        return queryset
+
+
+class BalanceView(generics.RetrieveAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = CreditBalanceSerializer
+
+    def get_object(self):
+        return get_object_or_404(CreditBalance, user=self.request.user)
