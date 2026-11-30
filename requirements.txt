@@ -1,0 +1,12 @@
+django
+django-environ
+django-restframework
+ruff
+black
+pre-commit
+djangorestframework-simplejwt
+cryptography
+requests
+drf-spectacular
+celery
+redis
