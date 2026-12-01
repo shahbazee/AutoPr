@@ -1,123 +1,415 @@
+/* impeccable-disable overused-font -- user brief explicitly pinned Forge AI Behance Geist typography */
 @import "tailwindcss";
 
-@theme {
-  --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  --color-canvas: #090A0F;
-  --color-surface: #11141D;
-  --color-surface-subtle: #161A26;
-  --color-surface-border: #1F2432;
-  --color-surface-hover: #1A1F2E;
-
-  --color-primary: #F43F5E;
-  --color-primary-hover: #E11D48;
-  --color-primary-active: #BE123C;
-  --color-primary-light: #2E0A15;
-
-  --color-accent: #3B82F6;
-  --color-accent-hover: #2563EB;
-
-  --color-foreground: #F8FAFC;
-  --color-muted: #94A3B8;
-  --color-muted-dark: #64748B;
+/* Self-Hosted Geist (Latin & Latin-Ext Variable) */
+@font-face {
+  font-family: 'Geist';
+  src: url('./assets/fonts/geist-latin-ext.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D1, U+02D7-02FF, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* Global Polish */
+@font-face {
+  font-family: 'Geist';
+  src: url('./assets/fonts/geist-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+
+/* Self-Hosted JetBrains Mono (Code, Diffs & Terminal Logs) */
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./assets/fonts/jetbrains-mono-latin-ext.woff2') format('woff2');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D1, U+02D7-02FF, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./assets/fonts/jetbrains-mono-latin.woff2') format('woff2');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+
+@theme {
+  --font-heading: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #FFFFFF;
+  --color-surface: #F7F7F7;
+  --color-surface-hover: #EFEFEF;
+  --color-surface-border: #E5E7EB;
+  --color-surface-dark: #16191C;
+
+  --color-primary: #16191C;
+  --color-primary-hover: #272B30;
+  --color-accent: #2C89FC;
+  --color-accent-hover: #1A73E8;
+  --color-accent-soft: #EBF4FF;
+
+  --color-foreground: #16191C;
+  --color-muted: #525A65;
+  --color-muted-light: #6B7280;
+}
+
+:root {
+  --scroll-progress: 0;
+}
+
+/* Global Typography & Base */
 html {
-  scroll-behavior: smooth;
-  background-color: #090A0F;
+  background-color: #FFFFFF;
+  color: #16191C;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 25, 28, 0.26) transparent;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: clip;
 }
 
 body {
-  background-color: #090A0F;
-  color: #F8FAFC;
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 14.5px;
+  background-color: #FFFFFF;
+  color: #16191C;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Precision Focus Rings & Selections */
+/* Focus Rings, Caret & Selection */
 :focus-visible {
-  outline: 2px solid #F43F5E;
+  outline: 2px solid #2C89FC;
   outline-offset: 2px;
 }
+
+input,
+textarea,
+select {
+  caret-color: #2C89FC;
+}
+
 ::selection {
-  background: rgba(244, 63, 94, 0.28);
-  color: #FFFFFF;
+  background: rgba(44, 137, 252, 0.18);
+  color: #16191C;
 }
 
-/* Custom Scrollbars */
+/* Premium Right-Side Viewport Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 12px;
 }
+
 ::-webkit-scrollbar-track {
-  background: #090A0F;
+  background: linear-gradient(180deg, rgba(247, 247, 247, 0.45) 0%, rgba(235, 244, 255, 0.35) 100%);
+  border-left: 1px solid rgba(229, 231, 235, 0.65);
+  margin-block: 2px;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: #1F2432;
-  border-radius: 4px;
+  background-image: linear-gradient(180deg, rgba(22, 25, 28, 0.24) 0%, rgba(22, 25, 28, 0.38) 100%);
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  transition: background-image 180ms ease, border-width 180ms ease;
 }
+
 ::-webkit-scrollbar-thumb:hover {
-  background: #2D3448;
+  background-image: linear-gradient(180deg, #2C89FC 0%, #1A73E8 100%);
+  border-width: 2px;
 }
 
-/* Real Glass Card with subtle 1px border */
-.glass-card {
-  background: rgba(17, 20, 29, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.glass-card:hover {
-  border-color: rgba(255, 255, 255, 0.14);
+::-webkit-scrollbar-thumb:active {
+  background-image: linear-gradient(180deg, #16191C 0%, #272B30 100%);
+  border-width: 2px;
 }
 
-/* SaaS Button styling */
-.btn-saas {
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Scoped Scrollbar for Dark Terminal & Diff Containers (#16191C) */
+.forge-dark-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.26) #16191C;
+}
+
+.forge-dark-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.forge-dark-scroll::-webkit-scrollbar-track {
+  background: #16191C;
+  border-left: 1px solid #23272D;
+}
+
+.forge-dark-scroll::-webkit-scrollbar-thumb {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.32) 100%);
+  border-radius: 9999px;
+  border: 2.5px solid transparent;
+  background-clip: content-box;
+}
+
+.forge-dark-scroll::-webkit-scrollbar-thumb:hover {
+  background-image: linear-gradient(180deg, #60A5FA 0%, #2C89FC 100%);
+  border-width: 2px;
+}
+
+.forge-dark-scroll::-webkit-scrollbar-thumb:active {
+  background-image: linear-gradient(180deg, #93C5FD 0%, #2C89FC 100%);
+}
+
+/* Top Scroll Progress Indicator (driven by Lenis CSS variable) */
+.forge-scroll-progress {
+  transform-origin: left center;
+  transform: scaleX(var(--scroll-progress, 0));
+  background: linear-gradient(90deg, #2C89FC 0%, #60A5FA 65%, #16191C 100%);
+  will-change: transform;
+}
+
+/* Enhanced Forge Form Field Grammar */
+.forge-field {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  color: #16191C;
+  box-shadow: 0 1px 2px rgba(22, 25, 28, 0.03);
+  transition:
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease;
+}
+
+.forge-field:hover:not(:disabled):not(:focus):not(:focus-within) {
+  border-color: #CBD5E1;
+}
+
+.forge-field:focus,
+.forge-field:focus-within {
+  outline: none;
+  background-color: #FFFFFF;
+  border-color: #2C89FC;
+  box-shadow: 0 0 0 3.5px rgba(44, 137, 252, 0.14);
+}
+
+/* Forge Surface Grammar */
+.forge-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  transition:
+    border-color 180ms ease,
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.forge-card-interactive {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  transition:
+    border-color 180ms ease,
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.forge-card-interactive:hover {
+  border-color: rgba(44, 137, 252, 0.45);
+  box-shadow: 0 12px 28px -18px rgba(22, 25, 28, 0.22);
+}
+
+.forge-card-muted {
+  background-color: #F7F7F7;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+}
+
+.forge-card-dark {
+  background-color: #16191C;
+  color: #FFFFFF;
+  border-radius: 16px;
+}
+
+.forge-card-featured {
+  background: linear-gradient(180deg, #E3F0FF 0%, #F5FAFF 45%, #FFFFFF 100%);
+  border: 1.5px solid #2C89FC;
+  border-radius: 16px;
+  box-shadow: 0 18px 40px -18px rgba(44, 137, 252, 0.28);
+}
+
+.forge-hero-wash {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(44, 137, 252, 0.14) 0%,
+    rgba(227, 240, 255, 0.55) 42%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+@keyframes auraDrift {
+  0%,
+  100% {
+    transform: translate3d(-4%, 0, 0) scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(4%, -2%, 0) scale(1.06);
+    opacity: 0.95;
+  }
+}
+
+.forge-hero-aura {
+  animation: auraDrift 11s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes traceFlow {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.forge-trace-beam {
+  animation: traceFlow 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.forge-lift {
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+}
+
+.forge-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -22px rgba(22, 25, 28, 0.24);
+}
+
+.forge-sky-card {
+  background: linear-gradient(155deg, #D9ECFF 0%, #EFF6FF 55%, #FFFFFF 100%);
+  border: 1px solid rgba(44, 137, 252, 0.22);
+  border-radius: 16px;
+}
+
+.forge-elevated-shadow {
+  box-shadow:
+    0 1px 2px rgba(22, 25, 28, 0.04),
+    0 16px 38px -16px rgba(22, 25, 28, 0.12);
+}
+
+/* Shared Interactive Button Geometry */
+.btn-forge {
   min-height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-weight: 600;
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    color 150ms ease;
 }
-.btn-saas:active {
+
+.btn-forge:active:not(:disabled) {
   transform: scale(0.98);
 }
 
-/* Diff Line Styling */
+.btn-forge-primary {
+  background-color: #16191C;
+  color: #FFFFFF;
+}
+
+.btn-forge-primary:hover:not(:disabled) {
+  background-color: #272B30;
+  box-shadow: 0 10px 22px -10px rgba(22, 25, 28, 0.45);
+}
+
+.btn-forge-secondary {
+  background-color: #FFFFFF;
+  color: #16191C;
+  border: 1px solid #E5E7EB;
+}
+
+.btn-forge-secondary:hover:not(:disabled) {
+  background-color: #F7F7F7;
+  border-color: #D1D5DB;
+}
+
+.btn-forge-accent {
+  background-color: #2C89FC;
+  color: #FFFFFF;
+}
+
+.btn-forge-accent:hover:not(:disabled) {
+  background-color: #1A73E8;
+  box-shadow: 0 10px 22px -10px rgba(44, 137, 252, 0.48);
+}
+
+/* Diff Line Styling Inside #16191C Terminal/Code Containers */
 .diff-line-add {
-  background-color: rgba(16, 185, 129, 0.12);
-  color: #34D399;
-  border-left: 3px solid #10B981;
+  background-color: rgba(16, 185, 129, 0.14);
+  color: #6EE7B7;
 }
+
 .diff-line-del {
-  background-color: rgba(244, 63, 94, 0.12);
-  color: #FB7185;
-  border-left: 3px solid #F43F5E;
+  background-color: rgba(239, 68, 68, 0.15);
+  color: #FCA5A5;
 }
+
 .diff-line-meta {
-  background-color: rgba(59, 130, 246, 0.08);
+  background-color: rgba(44, 137, 252, 0.14);
   color: #93C5FD;
 }
 
-/* View transition */
+/* View Transition, Scroll Reveal & Chart Motion */
 .page-view {
-  animation: viewFade 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-@keyframes viewFade {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  animation: viewFade 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Landing page hero & scroll animations */
+@keyframes viewFade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes heroFadeUp {
   from {
     opacity: 0;
@@ -130,97 +422,188 @@ body {
 }
 
 .hero-enter {
-  animation: heroFadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: heroFadeUp 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
 .hero-delay-1 { animation-delay: 40ms; }
-.hero-delay-2 { animation-delay: 120ms; }
-.hero-delay-3 { animation-delay: 210ms; }
-.hero-delay-4 { animation-delay: 300ms; }
-.hero-delay-5 { animation-delay: 390ms; }
+.hero-delay-2 { animation-delay: 100ms; }
+.hero-delay-3 { animation-delay: 160ms; }
+.hero-delay-4 { animation-delay: 220ms; }
 
-@keyframes gradientShimmer {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
-}
-
-.hero-gradient-shimmer {
-  background-image: linear-gradient(110deg, #F43F5E 0%, #FB7185 28%, #FBBF24 50%, #FB7185 72%, #F43F5E 100%);
-  background-size: 200% 100%;
-  animation: gradientShimmer 6s linear infinite;
-}
-
-@keyframes statusDotPulse {
-  0%, 100% {
+@keyframes heroMaskUp {
+  from {
+    opacity: 0;
+    transform: translateY(108%);
+  }
+  to {
     opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(1.22);
+    transform: translateY(0);
   }
 }
 
-.status-dot-pulse {
-  animation: statusDotPulse 2.4s ease-in-out infinite;
-}
-
-@keyframes heroGlowBreathe {
-  0%, 100% {
-    opacity: 0.72;
-    transform: scale(0.96);
+@keyframes heroUnderlineDraw {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
   }
-  50% {
+  to {
+    transform: scaleX(1);
     opacity: 1;
-    transform: scale(1.05);
   }
 }
 
-.hero-bg-glow {
-  background: radial-gradient(
-    ellipse at center,
-    rgba(244, 63, 94, 0.16) 0%,
-    rgba(244, 63, 94, 0.05) 45%,
-    transparent 72%
+@keyframes heroTextShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 240% 50%;
+  }
+}
+
+.forge-hero-word {
+  display: inline-block;
+  animation: heroMaskUp 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--word-index, 0) * 75ms);
+  will-change: transform, opacity;
+}
+
+.forge-hero-fix-underline {
+  position: relative;
+  display: inline-block;
+}
+
+.forge-hero-fix-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.04em;
+  height: 0.08em;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #004AC6 0%, #38BDF8 100%);
+  transform-origin: left center;
+  animation: heroUnderlineDraw 560ms cubic-bezier(0.16, 1, 0.3, 1) 480ms both;
+}
+
+.forge-hero-gradient-text {
+  background-image: linear-gradient(
+    105deg,
+    #004AC6 0%,
+    #2563EB 28%,
+    #38BDF8 50%,
+    #2563EB 72%,
+    #004AC6 100%
   );
-  filter: blur(28px);
-  animation: heroGlowBreathe 8s ease-in-out infinite;
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    heroMaskUp 720ms cubic-bezier(0.16, 1, 0.3, 1) 360ms both,
+    heroTextShimmer 3.6s linear 950ms infinite;
+  will-change: transform, opacity, background-position;
 }
 
-.hero-btn-primary,
-.hero-btn-outline {
-  transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.hero-btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px -4px rgba(244, 63, 94, 0.45);
-}
-
-.hero-btn-outline:hover {
-  border-color: rgba(244, 63, 94, 0.45);
-  box-shadow: 0 0 18px rgba(244, 63, 94, 0.16);
-}
-
-.hero-btn-primary:active,
-.hero-btn-outline:active {
-  transform: translateY(0) scale(0.98);
-}
-
-.reveal-section {
+/* Scroll-triggered reveal (visible by default unless JS enables observer) */
+html.reveal-enabled [data-reveal] {
   opacity: 0;
   transform: translateY(14px);
   transition:
-    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--reveal-delay, 0ms);
 }
 
-.reveal-section.is-visible {
+html.reveal-enabled [data-reveal].is-revealed {
   opacity: 1;
   transform: translateY(0);
+}
+
+html.reveal-enabled [data-reveal] .reveal-item {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 480ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 480ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--stagger, 0) * 65ms);
+}
+
+html.reveal-enabled [data-reveal].is-revealed .reveal-item {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Streaming terminal / code line reveal inside pipeline showcase */
+@keyframes codeStreamIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.forge-code-stream > * {
+  animation: codeStreamIn 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.forge-code-stream > *:nth-child(2) { animation-delay: 35ms; }
+.forge-code-stream > *:nth-child(3) { animation-delay: 70ms; }
+.forge-code-stream > *:nth-child(4) { animation-delay: 105ms; }
+.forge-code-stream > *:nth-child(5) { animation-delay: 140ms; }
+.forge-code-stream > *:nth-child(6) { animation-delay: 175ms; }
+.forge-code-stream > *:nth-child(7) { animation-delay: 210ms; }
+.forge-code-stream > *:nth-child(8) { animation-delay: 245ms; }
+.forge-code-stream > *:nth-child(9) { animation-delay: 280ms; }
+.forge-code-stream > *:nth-child(10) { animation-delay: 315ms; }
+
+@keyframes progressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.forge-step-timer {
+  transform-origin: left center;
+  animation: progressFill 4.5s linear infinite;
+}
+
+@keyframes pricePop {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.forge-price-pop {
+  animation: pricePop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Chart bar & gauge arrival */
+@keyframes barRise {
+  from {
+    transform: scaleY(0.08);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.forge-bar-rise {
+  transform-origin: bottom center;
+  animation: barRise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -229,15 +612,26 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-  .hero-gradient-shimmer,
-  .status-dot-pulse,
-  .hero-bg-glow {
+  .hero-enter,
+  .forge-hero-word,
+  .forge-hero-fix-underline::after,
+  .forge-hero-gradient-text,
+  .page-view,
+  .forge-bar-rise,
+  .forge-hero-aura,
+  .forge-trace-beam,
+  .forge-step-timer,
+  .forge-price-pop,
+  .forge-code-stream > * {
     animation: none !important;
+    opacity: 1 !important;
     transform: none !important;
   }
-  .hero-enter,
-  .reveal-section {
-    animation: none !important;
+  .forge-lift:hover {
+    transform: none !important;
+  }
+  html.reveal-enabled [data-reveal],
+  html.reveal-enabled [data-reveal] .reveal-item {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;

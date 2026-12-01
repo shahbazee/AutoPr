@@ -1,4 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  FileDiff,
+  GitBranch,
+  GitPullRequest,
+  Loader2,
+  RefreshCw,
+  Search,
+  Terminal,
+  Wallet,
+} from 'lucide-react';
 import { ACTIVE_JOB_STATUSES, useApp } from '../context/AppContext';
 import DiffViewer from '../components/DiffViewer';
 
@@ -55,11 +70,17 @@ export default function JobDetailView() {
     refreshJobDetail,
     handleCancelJob,
     isCancellingJob,
+    jobDetailTab,
+    setJobDetailTab,
+    openDiffsExplorer,
+    openPullRequestDetail,
+    pullRequests,
     navigateTo,
     addToast,
   } = useApp();
 
   const [filterLevel, setFilterLevel] = useState('all');
+  const [logSearch, setLogSearch] = useState('');
   const [isNearBottom, setIsNearBottom] = useState(true);
   const logContainerRef = useRef(null);
   const isNearBottomRef = useRef(true);
@@ -94,12 +115,12 @@ export default function JobDetailView() {
     const el = logContainerRef.current;
     if (!el || !autoScroll || !isNearBottomRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [activeJob?.id, activeJobEvents, autoScroll]);
+  }, [activeJob?.id, activeJobEvents, autoScroll, jobDetailTab]);
 
   const getFilteredLogs = () => {
-    if (filterLevel === 'all') return activeJobEvents;
+    let list = activeJobEvents;
     if (filterLevel === 'git') {
-      return activeJobEvents.filter(
+      list = list.filter(
         (l) =>
           l.step === 'cloning' ||
           l.step === 'pushing' ||
@@ -107,18 +128,25 @@ export default function JobDetailView() {
           l.text.includes('GIT') ||
           l.text.includes('Pull request')
       );
-    }
-    if (filterLevel === 'grok') {
-      return activeJobEvents.filter(
+    } else if (filterLevel === 'setup') {
+      list = list.filter(
+        (l) =>
+          l.step === 'analyzing' ||
+          l.text.toLowerCase().includes('detected stack') ||
+          l.text.toLowerCase().includes('dependenc')
+      );
+    } else if (filterLevel === 'grok') {
+      list = list.filter(
         (l) => l.step === 'analyzing' || l.step === 'coding' || l.step === 'retrying'
       );
-    }
-    if (filterLevel === 'test') {
-      return activeJobEvents.filter(
+    } else if (filterLevel === 'test') {
+      list = list.filter(
         (l) => l.step === 'testing' || l.text.toLowerCase().includes('test')
       );
     }
-    return activeJobEvents;
+    const q = logSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((l) => (l.text || '').toLowerCase().includes(q));
   };
 
   const copyAllLogs = () => {
@@ -130,14 +158,18 @@ export default function JobDetailView() {
   if (!isAuthenticated) {
     return (
       <section className="page-view space-y-6">
-        <div className="glass-card p-8 rounded-2xl border border-[#1F2432] text-center space-y-4">
-          <h1 className="text-xl font-bold text-white font-['Plus_Jakarta_Sans']">Live Execution Console</h1>
-          <p className="text-xs text-[#94A3B8] max-w-md mx-auto">
-            Connect your GitHub account to inspect real-time AutoPR jobs, sandbox test logs, and generated diffs.
+        <div className="forge-card p-10 text-center space-y-4">
+          <div className="w-11 h-11 rounded-2xl bg-[#EBF4FF] text-[#2C89FC] flex items-center justify-center mx-auto">
+            <Terminal className="w-5 h-5" />
+          </div>
+          <h1 className="text-xl font-bold text-[#16191C]">Live Execution Console</h1>
+          <p className="text-xs text-[#525A65] max-w-md mx-auto leading-relaxed">
+            Connect your GitHub account to stream real-time AutoPR worker events, inspect sandbox test logs, and review diffs.
           </p>
           <button
+            type="button"
             onClick={loginWithGitHub}
-            className="btn-saas px-5 py-2 bg-[#F43F5E] hover:bg-[#E11D48] text-white rounded-lg text-xs font-bold"
+            className="btn-forge btn-forge-primary px-5 py-2.5 rounded-xl text-xs"
           >
             Connect GitHub Repository
           </button>
@@ -149,21 +181,26 @@ export default function JobDetailView() {
   if (!activeJob) {
     return (
       <section className="page-view space-y-6">
-        <div className="glass-card p-8 rounded-2xl border border-[#1F2432] text-center space-y-4">
-          <h1 className="text-xl font-bold text-white font-['Plus_Jakarta_Sans']">No Job Selected</h1>
-          <p className="text-xs text-[#94A3B8] max-w-md mx-auto">
-            Select an existing job from the Jobs Queue or dispatch a new task from your Repositories.
+        <div className="forge-card p-10 text-center space-y-4">
+          <div className="w-11 h-11 rounded-2xl bg-[#F7F7F7] border border-[#E5E7EB] text-[#525A65] flex items-center justify-center mx-auto">
+            <Terminal className="w-5 h-5" />
+          </div>
+          <h1 className="text-xl font-bold text-[#16191C]">No Job Selected</h1>
+          <p className="text-xs text-[#525A65] max-w-md mx-auto leading-relaxed">
+            Pick an existing job from the Jobs Queue or launch a new task from your Repositories to watch live execution.
           </p>
           <div className="flex items-center justify-center gap-3">
             <button
+              type="button"
               onClick={() => navigateTo('jobs')}
-              className="btn-saas px-4 py-2 bg-[#11141D] hover:bg-[#1A1F2E] text-white border border-[#1F2432] rounded-lg text-xs font-semibold"
+              className="btn-forge btn-forge-secondary px-4 py-2 rounded-xl text-xs"
             >
               View Jobs Queue
             </button>
             <button
+              type="button"
               onClick={() => navigateTo('repos')}
-              className="btn-saas px-4 py-2 bg-[#F43F5E] hover:bg-[#E11D48] text-white rounded-lg text-xs font-bold"
+              className="btn-forge btn-forge-primary px-4 py-2 rounded-xl text-xs"
             >
               Browse Repositories
             </button>
@@ -178,248 +215,436 @@ export default function JobDetailView() {
   const maxCostNum = Number.parseFloat(activeJob.maxCost || '1') || 1;
   const budgetPercent = Math.min(100, (totalCostNum / maxCostNum) * 100);
   const formattedCost = `$${totalCostNum.toFixed(4)}`;
-
   const statusLabel = activeJob.status.toUpperCase();
+  const linkedPr =
+    pullRequests.find(
+      (pr) => pr.id === activeJob.pullRequestId || pr.job === activeJob.id
+    ) || null;
+  const diffAvailable = Boolean((activeJobDiff || '').trim());
+
+  const diffLineCount = diffAvailable
+    ? activeJobDiff
+        .split('\n')
+        .filter((l) => (l.startsWith('+') && !l.startsWith('+++')) || (l.startsWith('-') && !l.startsWith('---')))
+        .length
+    : 0;
 
   return (
-    <section className="page-view space-y-6">
-      {/* Live Header */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-[#1F2432]">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono font-bold text-[#94A3B8] bg-[#11141D] px-2 py-0.5 rounded border border-[#1F2432]">
-              #job-{activeJob.id}
-            </span>
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isActive
-                  ? 'bg-[#F43F5E] animate-pulse'
-                  : activeJob.status === 'failed' || activeJob.status === 'cancelled'
-                  ? 'bg-red-500'
-                  : 'bg-emerald-500'
-              }`}
-            ></span>
-            <span className="text-xs font-mono text-[#F43F5E] font-bold">
-              {`${statusLabel} • ATTEMPT ${activeJob.attempts}`}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold text-white mt-1 font-['Plus_Jakarta_Sans']">
-            {activeJob.issueTitle}
-          </h1>
-          <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-[#94A3B8] mt-1">
-            <span>Repo: <strong className="text-white">{activeJob.repoName}</strong></span>
-            <span>
-              Branch:{' '}
-              <span className="text-slate-300 bg-[#11141D] px-1.5 py-0.5 rounded border border-[#1F2432]">
-                {activeJob.branchName || 'pending'}
-              </span>
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isActive && (
-            <button
-              onClick={() => setPollingActive((prev) => !prev)}
-              className="btn-saas px-3.5 py-1.5 bg-[#11141D] hover:bg-[#1A1F2E] text-slate-200 border border-[#1F2432] rounded-lg text-xs font-mono gap-1.5"
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${pollingActive ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-              <span>{pollingActive ? 'Pause Polling' : 'Resume Polling'}</span>
-            </button>
-          )}
-
-          {isActive && (
-            <button
-              onClick={() => handleCancelJob(activeJob.id)}
-              disabled={isCancellingJob}
-              className="btn-saas px-3.5 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 rounded-lg text-xs font-semibold disabled:opacity-50"
-            >
-              {isCancellingJob ? 'Cancelling...' : 'Cancel Job'}
-            </button>
-          )}
-
-          {(activeJob.status === 'pr_opened' || activeJob.status === 'done') && (
-            <button
-              onClick={() => navigateTo('pull-requests')}
-              className="btn-saas px-4 py-1.5 bg-[#F43F5E] hover:bg-[#E11D48] text-white rounded-lg text-xs font-bold gap-2 shadow-sm"
-            >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M15 7h3a5 5 0 0 1 5 5 5 5 0 0 1-5 5h-3m-6 0H6a5 5 0 0 1-5-5 5 5 0 0 1 5-5h3"></path>
-                <line x1="8" y1="12" x2="16" y2="12"></line>
-              </svg>
-              <span>View Pull Requests</span>
-            </button>
-          )}
+    <section className="page-view space-y-5">
+      {/* Breadcrumb */}
+      <div className="flex items-center justify-between gap-3 text-xs text-[#525A65]">
+        <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => navigateTo('jobs')}
-            className="btn-saas px-4 py-1.5 bg-[#11141D] hover:bg-[#1A1F2E] text-white border border-[#1F2432] rounded-lg text-xs font-bold gap-2"
+            className="hover:text-[#16191C] flex items-center gap-1.5 font-medium cursor-pointer"
           >
-            <span>All Jobs</span>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Jobs Queue</span>
           </button>
+          <span className="text-[#D1D5DB]">/</span>
+          <span className="text-[#16191C] font-mono font-semibold">#job-{activeJob.id}</span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => openDiffsExplorer(activeJob.id)}
+          className="text-xs font-medium text-[#2C89FC] hover:underline flex items-center gap-1 cursor-pointer"
+        >
+          <span>Open in Diffs Explorer</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
       </div>
 
-      {/* 6-STAGE PIPELINE PROGRESS TRACKER */}
-      <div className="glass-card p-4 rounded-xl border border-[#1F2432] space-y-3">
-        <div className="flex items-center justify-between text-xs font-mono">
-          <span className="font-bold text-white uppercase tracking-wider">6-Stage Autonomous Pipeline</span>
-          <span className="text-[#F43F5E] font-bold">
-            {activeJob.status === 'pr_opened' || activeJob.status === 'done'
-              ? 'Completed'
-              : activeJob.status === 'failed'
-              ? `Failed at Stage ${pipelineStage}`
-              : activeJob.status === 'cancelled'
-              ? `Cancelled at Stage ${pipelineStage}`
-              : `Stage ${pipelineStage}: ${statusLabel}`}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
-          {[
-            { num: 1, tag: '01 / CLONE', title: 'Repo Cloned', doneText: 'Cloned' },
-            { num: 2, tag: '02 / ANALYZE', title: 'Retrieve Files', doneText: 'Indexed' },
-            { num: 3, tag: '03 / CODE', title: 'Code Patch', doneText: `${activeJobCost?.output_tokens || 0} tokens` },
-            { num: 4, tag: '04 / TEST', title: 'Docker Sandbox', doneText: 'Tests' },
-            { num: 5, tag: '05 / PUSH', title: 'Git Push', doneText: 'Pushed' },
-            {
-              num: 6,
-              tag: '06 / OPEN PR',
-              title: 'Deliver PR',
-              doneText: activeJob.status === 'pr_opened' ? 'PR Opened' : 'Done',
-            },
-          ].map((stage) => {
-            const isCurrent = isActive && pipelineStage === stage.num;
-            const isPassed =
-              pipelineStage > stage.num ||
-              (pipelineStage === stage.num &&
-                (activeJob.status === 'pr_opened' || activeJob.status === 'done'));
-            const isErrorHere =
-              (activeJob.status === 'failed' || activeJob.status === 'cancelled') &&
-              pipelineStage === stage.num;
-
-            let cardClass = 'bg-[#11141D]/50 border-[#1F2432] opacity-60';
-            if (isCurrent) cardClass = 'border-amber-500 bg-amber-500/10 text-amber-300';
-            else if (isErrorHere) cardClass = 'border-red-500/50 bg-red-500/10 text-red-300';
-            else if (isPassed) cardClass = 'bg-[#11141D] border-[#1F2432]';
-
-            return (
-              <div
-                key={stage.num}
-                className={`p-2.5 rounded-lg border text-xs flex flex-col justify-between ${cardClass}`}
+      {/* Live Header Card */}
+      <div className="forge-card p-5 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-xs font-mono font-semibold text-white bg-[#16191C] px-2.5 py-0.5 rounded-full">
+                #job-{activeJob.id}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-mono font-semibold px-2.5 py-0.5 rounded-full border ${
+                  isActive
+                    ? 'bg-[#EBF4FF] text-[#2C89FC] border-[#2C89FC]/25'
+                    : activeJob.status === 'failed' || activeJob.status === 'cancelled'
+                      ? 'bg-red-50 text-red-700 border-red-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                }`}
               >
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className={isCurrent ? 'text-amber-400 font-bold' : 'text-[#94A3B8]'}>
-                    {stage.tag}
-                  </span>
-                  {isCurrent ? (
-                    <svg className="w-3.5 h-3.5 text-amber-400 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <line x1="12" y1="2" x2="12" y2="6"></line>
-                      <line x1="12" y1="18" x2="12" y2="22"></line>
-                      <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
-                      <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
-                      <line x1="2" y1="12" x2="6" y2="12"></line>
-                      <line x1="18" y1="12" x2="22" y2="12"></line>
-                    </svg>
-                  ) : isPassed ? (
-                    <svg className="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  ) : (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#1F2432]"></span>
-                  )}
-                </div>
-                <div className="font-bold text-white mt-1">{stage.title}</div>
-                <div className={`text-[10px] font-mono ${isErrorHere ? 'text-red-400' : 'text-emerald-400'}`}>
-                  {isCurrent ? 'In progress...' : isErrorHere ? statusLabel : isPassed ? stage.doneText : 'Pending'}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* MAIN SPLIT WORKSPACE: LOGS + DIFF & PR COMMENTS */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Terminal Console (7 cols) */}
-        <div className="lg:col-span-7 glass-card rounded-2xl border border-[#1F2432] overflow-hidden flex flex-col">
-          <div className="bg-[#11141D] px-4 py-2.5 flex items-center justify-between border-b border-[#1F2432]">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold text-white flex items-center gap-2">
-                <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`}></span>
-                <span>autopr-worker://job-{activeJob.id}</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isActive
+                      ? 'bg-[#2C89FC] animate-pulse'
+                      : activeJob.status === 'failed' || activeJob.status === 'cancelled'
+                        ? 'bg-red-500'
+                        : 'bg-emerald-500'
+                  }`}
+                ></span>
+                <span>{`${statusLabel} • ATTEMPT ${activeJob.attempts}`}</span>
+              </span>
+              {activeJob.runtimeProfile && (
+                <span className="inline-flex items-center text-xs font-mono font-semibold px-2.5 py-0.5 rounded-full bg-[#EEF0FF] text-[#004AC6] border border-[#004AC6]/20">
+                  {`STACK: ${activeJob.runtimeProfile.toUpperCase()}`}
+                </span>
+              )}
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.025em] text-[#16191C]">
+              {activeJob.issueTitle}
+            </h1>
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-[#525A65]">
+              <span>
+                Repo: <strong className="text-[#16191C]">{activeJob.repoName}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[#16191C] bg-[#F7F7F7] px-2.5 py-0.5 rounded-full border border-[#E5E7EB]">
+                <GitBranch className="w-3 h-3 text-[#2C89FC]" />
+                <span>{activeJob.branchName || 'pending'}</span>
+              </span>
+              <span className="text-[#16191C] font-semibold tabular-nums">
+                Cost: {formattedCost}
               </span>
             </div>
+          </div>
 
-            <div className="flex items-center gap-3 text-xs font-mono">
-              <div className="flex items-center gap-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isActive && (
+              <button
+                type="button"
+                onClick={() => setPollingActive((prev) => !prev)}
+                className="btn-forge btn-forge-secondary min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-mono gap-1.5"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    pollingActive ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                ></span>
+                <span>{pollingActive ? 'Pause Poll' : 'Resume Poll'}</span>
+              </button>
+            )}
+
+            {isActive && (
+              <button
+                type="button"
+                onClick={() => handleCancelJob(activeJob.id)}
+                disabled={isCancellingJob}
+                className="btn-forge min-h-[36px] px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs disabled:opacity-50"
+              >
+                {isCancellingJob ? 'Cancelling...' : 'Cancel Job'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={refreshJobDetail}
+              className="btn-forge btn-forge-secondary min-h-[36px] px-3 py-1.5 rounded-xl text-xs gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#525A65]" />
+              <span>Refresh</span>
+            </button>
+
+            {linkedPr ? (
+              <button
+                type="button"
+                onClick={() => openPullRequestDetail(linkedPr.id)}
+                className="btn-forge btn-forge-primary min-h-[36px] px-4 py-1.5 rounded-xl text-xs gap-1.5"
+              >
+                <GitPullRequest className="w-3.5 h-3.5 text-[#2C89FC]" />
+                <span>View PR #{linkedPr.pr_number}</span>
+              </button>
+            ) : (
+              (activeJob.status === 'pr_opened' || activeJob.status === 'done') && (
                 <button
-                  onClick={() => setFilterLevel('all')}
-                  className={`px-1.5 py-0.5 rounded ${filterLevel === 'all' ? 'bg-[#F43F5E] text-white' : 'text-[#94A3B8]'}`}
+                  type="button"
+                  onClick={() => navigateTo('pull-requests')}
+                  className="btn-forge btn-forge-primary min-h-[36px] px-4 py-1.5 rounded-xl text-xs gap-1.5"
                 >
-                  All
+                  <GitPullRequest className="w-3.5 h-3.5 text-[#2C89FC]" />
+                  <span>Pull Requests</span>
                 </button>
-                <button
-                  onClick={() => setFilterLevel('git')}
-                  className={`px-1.5 py-0.5 rounded ${filterLevel === 'git' ? 'bg-[#F43F5E] text-white' : 'text-[#94A3B8]'}`}
+              )
+            )}
+          </div>
+        </div>
+
+        {/* 6-STAGE PIPELINE TRACKER */}
+        <div className="pt-4 border-t border-[#E5E7EB] space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#16191C]">Execution Pipeline</span>
+            <span className="font-mono font-semibold text-[#2C89FC]">
+              {activeJob.status === 'pr_opened' || activeJob.status === 'done'
+                ? 'Completed'
+                : activeJob.status === 'failed'
+                  ? `Failed at Stage ${pipelineStage}`
+                  : activeJob.status === 'cancelled'
+                    ? `Cancelled at Stage ${pipelineStage}`
+                    : `Stage ${pipelineStage}: ${statusLabel}`}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {[
+              { num: 1, tag: '01', title: 'Repo Cloned', doneText: 'Cloned' },
+              { num: 2, tag: '02', title: 'Retrieve Files', doneText: 'Indexed' },
+              {
+                num: 3,
+                tag: '03',
+                title: 'Code Patch',
+                doneText: `${activeJobCost?.output_tokens || 0} tok`,
+              },
+              { num: 4, tag: '04', title: 'Docker Tests', doneText: 'Tested' },
+              { num: 5, tag: '05', title: 'Git Push', doneText: 'Pushed' },
+              {
+                num: 6,
+                tag: '06',
+                title: 'Deliver PR',
+                doneText: activeJob.status === 'pr_opened' ? 'PR Opened' : 'Done',
+              },
+            ].map((stage) => {
+              const isCurrent = isActive && pipelineStage === stage.num;
+              const isPassed =
+                pipelineStage > stage.num ||
+                (pipelineStage === stage.num &&
+                  (activeJob.status === 'pr_opened' || activeJob.status === 'done'));
+              const isErrorHere =
+                (activeJob.status === 'failed' || activeJob.status === 'cancelled') &&
+                pipelineStage === stage.num;
+
+              let cardClass = 'bg-[#F7F7F7] border-[#E5E7EB] opacity-75';
+              if (isCurrent) cardClass = 'border-[#2C89FC] bg-[#EBF4FF]';
+              else if (isErrorHere) cardClass = 'border-red-300 bg-red-50';
+              else if (isPassed) cardClass = 'bg-white border-[#E5E7EB]';
+
+              return (
+                <div
+                  key={stage.num}
+                  className={`p-3 rounded-xl border text-xs flex flex-col justify-between gap-1 ${cardClass}`}
                 >
-                  Git
-                </button>
-                <button
-                  onClick={() => setFilterLevel('grok')}
-                  className={`px-1.5 py-0.5 rounded ${filterLevel === 'grok' ? 'bg-[#F43F5E] text-white' : 'text-[#94A3B8]'}`}
-                >
-                  LLM
-                </button>
-                <button
-                  onClick={() => setFilterLevel('test')}
-                  className={`px-1.5 py-0.5 rounded ${filterLevel === 'test' ? 'bg-[#F43F5E] text-white' : 'text-[#94A3B8]'}`}
-                >
-                  Tests
-                </button>
+                  <div className="flex items-center justify-between text-[11px] font-mono">
+                    <span className={isCurrent ? 'text-[#2C89FC] font-semibold' : 'text-[#525A65]'}>
+                      {stage.tag}
+                    </span>
+                    {isCurrent ? (
+                      <Loader2 className="w-3.5 h-3.5 text-[#2C89FC] animate-spin" />
+                    ) : isPassed ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2.5} />
+                    ) : (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D1D5DB]"></span>
+                    )}
+                  </div>
+                  <div className="font-semibold text-[#16191C]">{stage.title}</div>
+                  <div
+                    className={`text-[11px] font-mono ${
+                      isErrorHere
+                        ? 'text-red-600'
+                        : isCurrent
+                          ? 'text-[#2C89FC]'
+                          : isPassed
+                            ? 'text-emerald-700'
+                            : 'text-[#6B7280]'
+                    }`}
+                  >
+                    {isCurrent
+                      ? 'Running...'
+                      : isErrorHere
+                        ? statusLabel
+                        : isPassed
+                          ? stage.doneText
+                          : 'Pending'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* DEDICATED WORKSPACE TABS: LIVE CONSOLE | CODE DIFF | COST & ATTEMPTS */}
+      <div
+        role="tablist"
+        aria-label="Job detail sections"
+        className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-white border border-[#E5E7EB]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={jobDetailTab === 'console'}
+          onClick={() => setJobDetailTab('console')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            jobDetailTab === 'console'
+              ? 'bg-[#16191C] text-white'
+              : 'text-[#525A65] hover:text-[#16191C] hover:bg-[#F7F7F7]'
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5" />
+          <span>Live Console</span>
+          <span
+            className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full tabular-nums ${
+              jobDetailTab === 'console'
+                ? 'bg-white/15 text-white'
+                : 'bg-[#F7F7F7] text-[#525A65] border border-[#E5E7EB]'
+            }`}
+          >
+            {activeJobEvents.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={jobDetailTab === 'diff'}
+          onClick={() => setJobDetailTab('diff')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            jobDetailTab === 'diff'
+              ? 'bg-[#16191C] text-white'
+              : 'text-[#525A65] hover:text-[#16191C] hover:bg-[#F7F7F7]'
+          }`}
+        >
+          <FileDiff className="w-3.5 h-3.5" />
+          <span>Code Diff</span>
+          <span
+            className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full tabular-nums ${
+              jobDetailTab === 'diff'
+                ? 'bg-[#2C89FC] text-white'
+                : diffAvailable
+                  ? 'bg-[#EBF4FF] text-[#2C89FC] border border-[#2C89FC]/25'
+                  : 'bg-[#F7F7F7] text-[#525A65] border border-[#E5E7EB]'
+            }`}
+          >
+            {diffAvailable ? `${diffLineCount} Δ` : 'Empty'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={jobDetailTab === 'cost'}
+          onClick={() => setJobDetailTab('cost')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            jobDetailTab === 'cost'
+              ? 'bg-[#16191C] text-white'
+              : 'text-[#525A65] hover:text-[#16191C] hover:bg-[#F7F7F7]'
+          }`}
+        >
+          <Wallet className="w-3.5 h-3.5" />
+          <span>Cost &amp; Attempts</span>
+          <span
+            className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full tabular-nums ${
+              jobDetailTab === 'cost'
+                ? 'bg-white/15 text-white'
+                : 'bg-[#F7F7F7] text-[#525A65] border border-[#E5E7EB]'
+            }`}
+          >
+            {formattedCost}
+          </span>
+        </button>
+      </div>
+
+      {/* TAB 1: LIVE CONSOLE */}
+      {jobDetailTab === 'console' && (
+        <div className="bg-[#16191C] rounded-2xl border border-[#272B30] overflow-hidden flex flex-col">
+          <div className="bg-[#1E2226] px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#2A2F36]">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-mono font-semibold text-white flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isActive ? 'bg-emerald-400 animate-pulse' : 'bg-[#6B7280]'
+                  }`}
+                ></span>
+                <span>autopr-worker://job-{activeJob.id}</span>
+              </span>
+
+              <div className="flex items-center gap-1 text-[11px] font-mono">
+                {[
+                  { key: 'all', label: 'All' },
+                  { key: 'setup', label: 'Setup' },
+                  { key: 'git', label: 'Git' },
+                  { key: 'grok', label: 'LLM' },
+                  { key: 'test', label: 'Tests' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setFilterLevel(f.key)}
+                    className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+                      filterLevel === f.key
+                        ? 'bg-[#2C89FC] text-white font-semibold'
+                        : 'text-[#9CA3AF] hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+              <div className="relative">
+                <Search className="w-3 h-3 text-[#9CA3AF] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  aria-label="Filter console logs"
+                  placeholder="Search logs..."
+                  className="pl-7 pr-2.5 py-1 rounded-lg bg-[#16191C] border border-[#2A2F36] text-[11px] text-white placeholder-[#6B7280] focus:outline-none focus:border-[#2C89FC] w-40"
+                />
               </div>
 
-              <label className="flex items-center gap-1.5 cursor-pointer text-[#94A3B8] select-none text-[11px]">
+              <label className="flex items-center gap-1.5 cursor-pointer text-[#D1D5DB] select-none text-[11px]">
                 <input
                   type="checkbox"
                   checked={autoScroll}
                   onChange={(e) => {
                     const checked = e.target.checked;
                     setAutoScroll(checked);
-                    if (checked) {
-                      scrollLogsToBottom();
-                    }
+                    if (checked) scrollLogsToBottom();
                   }}
-                  className="rounded bg-[#11141D] border-[#1F2432] text-[#F43F5E] focus:ring-0"
+                  className="rounded border-[#4B5563] accent-[#2C89FC]"
                 />
                 <span>Auto-scroll</span>
               </label>
 
-              <button onClick={copyAllLogs} className="text-[#94A3B8] hover:text-white text-[11px]">Copy</button>
-              <button onClick={refreshJobDetail} className="text-[#F43F5E] hover:underline font-bold text-[11px]">Refresh</button>
+              <button
+                type="button"
+                onClick={copyAllLogs}
+                className="inline-flex items-center gap-1 text-[#D1D5DB] hover:text-white text-[11px] cursor-pointer"
+              >
+                <Copy className="w-3 h-3" />
+                <span>Copy</span>
+              </button>
             </div>
           </div>
 
-          {/* Logs */}
           <div
             ref={logContainerRef}
+            data-lenis-prevent
             onScroll={handleLogScroll}
-            className="p-4 bg-[#07090D] font-mono text-xs text-slate-300 h-96 overflow-y-auto space-y-1.5 leading-relaxed selection:bg-rose-500/30"
+            className="forge-dark-scroll p-4 bg-[#16191C] font-mono text-xs text-[#D1D5DB] h-[460px] overflow-y-auto space-y-1.5 leading-relaxed"
           >
             {getFilteredLogs().length === 0 ? (
-              <div className="text-[#94A3B8]">Waiting for job events...</div>
+              <div className="text-[#9CA3AF]">
+                {activeJobEvents.length === 0
+                  ? 'Waiting for job events...'
+                  : 'No log lines match your current filter.'}
+              </div>
             ) : (
               getFilteredLogs().map((item) => {
-                let colorClass = 'text-slate-300';
+                let colorClass = 'text-[#D1D5DB]';
                 if (item.step === 'pr_opened' || item.text.includes('passed')) {
-                  colorClass = 'text-emerald-400 font-bold';
+                  colorClass = 'text-emerald-300 font-semibold';
                 } else if (item.level === 'error' || item.step === 'failed') {
                   colorClass = 'text-red-400';
-                } else if (item.step === 'testing' || item.step === 'coding' || item.step === 'retrying') {
+                } else if (
+                  item.step === 'testing' ||
+                  item.step === 'coding' ||
+                  item.step === 'retrying'
+                ) {
                   colorClass = 'text-amber-300';
                 } else if (item.step === 'cloning' || item.step === 'pushing') {
-                  colorClass = 'text-purple-300';
+                  colorClass = 'text-sky-300';
                 } else if (item.step === 'analyzing') {
-                  colorClass = 'text-blue-300';
+                  colorClass = 'text-[#60A5FA]';
                 }
 
                 return (
@@ -430,75 +655,126 @@ export default function JobDetailView() {
               })
             )}
             {activeJob.errorMessage && (
-              <div className="mt-3 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 whitespace-pre-wrap">
+              <div className="mt-3 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200 whitespace-pre-wrap">
                 {activeJob.errorMessage}
               </div>
             )}
           </div>
 
-          {/* Footer */}
-          <div className="px-4 py-2 bg-[#11141D]/80 border-t border-[#1F2432] text-[11px] font-mono text-[#94A3B8] flex flex-wrap items-center justify-between gap-2">
-            <span>Status: {statusLabel} • Attempts: {activeJob.attempts}</span>
+          <div className="px-4 py-2.5 bg-[#1E2226] border-t border-[#2A2F36] text-[11px] font-mono text-[#9CA3AF] flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Status: {statusLabel} • {activeJobEvents.length} events
+            </span>
             <div className="flex items-center gap-3">
+              {diffAvailable && (
+                <button
+                  type="button"
+                  onClick={() => setJobDetailTab('diff')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2C89FC] text-white font-semibold hover:bg-[#1A73E8] transition-colors cursor-pointer"
+                >
+                  <FileDiff className="w-3 h-3" />
+                  <span>Inspect Code Diff</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={scrollLogsToBottom}
-                className={`px-2 py-0.5 rounded border text-[11px] font-mono transition-colors ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-mono transition-colors cursor-pointer ${
                   !isNearBottom
-                    ? 'bg-[#F43F5E]/15 text-[#F43F5E] border-[#F43F5E]/40 hover:bg-[#F43F5E]/25 font-bold'
-                    : 'bg-[#161A26] text-[#94A3B8] border-[#1F2432] hover:text-white'
+                    ? 'bg-[#2C89FC]/20 text-[#93C5FD] border-[#2C89FC]/40 hover:bg-[#2C89FC]/30 font-semibold'
+                    : 'bg-[#16191C] text-[#D1D5DB] border-[#2A2F36] hover:text-white'
                 }`}
               >
-                ↓ Scroll to bottom
+                <ArrowDown className="w-3 h-3" />
+                <span>Bottom</span>
               </button>
-              <span className="text-emerald-400">
-                {isActive ? 'Polling Active' : 'Execution Finished'}
+              <span className="text-emerald-300">
+                {isActive ? 'Polling Active' : 'Finished'}
               </span>
             </div>
           </div>
         </div>
+      )}
 
-        {/* Right: Cost & Diff & PR Comments (5 cols) */}
-        <div className="lg:col-span-5 space-y-5">
-          {/* Cost & Tokens */}
-          <div className="glass-card p-4 rounded-xl border border-[#1F2432] space-y-3">
+      {/* TAB 2: DEDICATED CODE DIFF TAB */}
+      {jobDetailTab === 'diff' && (
+        <div className="space-y-4">
+          <DiffViewer
+            diff={activeJobDiff}
+            emptyAction={
+              <button
+                type="button"
+                onClick={() => setJobDetailTab('console')}
+                className="btn-forge btn-forge-primary px-4 py-2 rounded-xl text-xs gap-1.5"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>View Live Console Logs</span>
+              </button>
+            }
+          />
+        </div>
+      )}
+
+      {/* TAB 3: COST, TOKENS & PR FEEDBACK */}
+      {jobDetailTab === 'cost' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 forge-card p-6 space-y-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold text-[#94A3B8] uppercase">LLM Inference & Cost</span>
-              <span className="text-base font-mono font-extrabold text-[#F43F5E]">{formattedCost}</span>
+              <div>
+                <h2 className="font-semibold text-base text-[#16191C]">LLM Inference &amp; Cost</h2>
+                <p className="text-xs text-[#525A65] mt-0.5">
+                  Token utilization and per-attempt cost breakdown for Job #{activeJob.id}.
+                </p>
+              </div>
+              <span className="text-xl font-mono font-bold text-[#2C89FC] tabular-nums">
+                {formattedCost}
+              </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-              <div className="p-2 rounded bg-[#11141D] border border-[#1F2432]">
-                <div className="text-[#94A3B8] text-[10px]">PROMPT TOKENS</div>
-                <div className="font-bold text-slate-200">
-                  {(activeJobCost?.input_tokens || 0).toLocaleString()} tokens
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+              <div className="p-3.5 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB]">
+                <div className="text-[#525A65] text-[10px]">PROMPT TOKENS</div>
+                <div className="font-semibold text-[#16191C] text-sm mt-1 tabular-nums">
+                  {(activeJobCost?.input_tokens || 0).toLocaleString()}
                 </div>
               </div>
-              <div className="p-2 rounded bg-[#11141D] border border-[#1F2432]">
-                <div className="text-[#94A3B8] text-[10px]">COMPLETION TOKENS</div>
-                <div className="font-bold text-slate-200">
-                  {(activeJobCost?.output_tokens || 0).toLocaleString()} tokens
+              <div className="p-3.5 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB]">
+                <div className="text-[#525A65] text-[10px]">COMPLETION TOKENS</div>
+                <div className="font-semibold text-[#16191C] text-sm mt-1 tabular-nums">
+                  {(activeJobCost?.output_tokens || 0).toLocaleString()}
+                </div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB]">
+                <div className="text-[#525A65] text-[10px]">ATTEMPTS USED</div>
+                <div className="font-semibold text-[#16191C] text-sm mt-1 tabular-nums">
+                  {activeJob.attempts}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-1 pt-1">
-              <div className="flex justify-between text-[11px] font-mono text-[#94A3B8]">
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-mono text-[#525A65] tabular-nums">
                 <span>Budget Cap: {budgetPercent.toFixed(1)}%</span>
                 <span>${maxCostNum.toFixed(2)} Max Limit</span>
               </div>
-              <div className="w-full bg-[#1F2432] h-1.5 rounded-full overflow-hidden">
-                <div className="bg-[#F43F5E] h-1.5 rounded-full" style={{ width: `${budgetPercent}%` }}></div>
+              <div className="w-full bg-[#F7F7F7] border border-[#E5E7EB] h-2.5 rounded-full overflow-hidden">
+                <div
+                  className="bg-[#2C89FC] h-full rounded-full transition-all"
+                  style={{ width: `${budgetPercent}%` }}
+                ></div>
               </div>
             </div>
 
-            {Array.isArray(activeJobCost?.attempts) && activeJobCost.attempts.length > 0 && (
-              <div className="pt-3 border-t border-[#1F2432] space-y-2">
-                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#94A3B8] uppercase">
+            {Array.isArray(activeJobCost?.attempts) && activeJobCost.attempts.length > 0 ? (
+              <div className="pt-4 border-t border-[#E5E7EB] space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#16191C]">
                   <span>Per-Attempt Cost Breakdown</span>
-                  <span>{activeJobCost.attempts.length} LLM Call{activeJobCost.attempts.length === 1 ? '' : 's'}</span>
+                  <span className="font-mono text-[#525A65]">
+                    {activeJobCost.attempts.length} LLM Call
+                    {activeJobCost.attempts.length === 1 ? '' : 's'}
+                  </span>
                 </div>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                <div className="space-y-2">
                   {activeJobCost.attempts.map((att, idx) => {
                     const outcome = getAttemptOutcome(
                       att,
@@ -507,74 +783,86 @@ export default function JobDetailView() {
                       activeJobCost.attempts
                     );
                     let outcomeBadgeClass =
-                      'bg-amber-500/10 text-amber-400 border border-amber-500/20';
+                      'bg-amber-50 text-amber-700 border border-amber-200';
                     if (outcome === 'PASSED') {
                       outcomeBadgeClass =
-                        'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+                        'bg-emerald-50 text-emerald-700 border border-emerald-200';
                     } else if (outcome === 'FAILED') {
-                      outcomeBadgeClass =
-                        'bg-red-500/10 text-red-400 border border-red-500/20';
+                      outcomeBadgeClass = 'bg-red-50 text-red-700 border border-red-200';
                     }
 
                     return (
                       <div
                         key={`${att.attempt_number}-${idx}`}
-                        className="p-2 rounded bg-[#11141D] border border-[#1F2432] flex items-center justify-between text-xs font-mono"
+                        className="p-3 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] flex items-center justify-between text-xs font-mono"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-white font-bold">Attempt #{att.attempt_number}</span>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${outcomeBadgeClass}`}>
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-[#16191C] font-semibold">
+                            Attempt #{att.attempt_number}
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${outcomeBadgeClass}`}
+                          >
                             {outcome}
                           </span>
                         </div>
-                        <div className="text-right">
-                          <span className="text-slate-200 font-bold">
-                            ${Number.parseFloat(att.cost || 0).toFixed(6)}
-                          </span>
-                          {(att.input_tokens !== undefined || att.output_tokens !== undefined) && (
-                            <span className="text-[10px] text-[#94A3B8] ml-2">
-                              ({att.input_tokens || 0} in / {att.output_tokens || 0} out)
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-[#16191C] font-semibold tabular-nums">
+                          ${Number.parseFloat(att.cost || 0).toFixed(6)}
+                        </span>
                       </div>
                     );
                   })}
                 </div>
               </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-xs font-mono text-[#525A65]">
+                No LLM call records logged for this job yet.
+              </div>
             )}
           </div>
 
-          {/* Diff Viewer Component */}
-          <DiffViewer diff={activeJobDiff} />
-
-          {/* GitHub PR Review Comments Link */}
-          <div className="glass-card p-4 rounded-xl border border-[#1F2432] space-y-3 bg-[#11141D]/50">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold text-white flex items-center gap-1.5">
-                <svg className="w-3.5 h-3.5 text-[#F43F5E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                </svg>
-                <span>GitHub PR Review Feedback Loop</span>
+          <div className="lg:col-span-5 forge-card p-6 space-y-4 h-fit">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-[#16191C] flex items-center gap-2">
+                <GitPullRequest className="w-4 h-4 text-[#2C89FC]" />
+                <span>PR Review Feedback Loop</span>
               </span>
-              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+              <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
                 Webhook Ready
               </span>
             </div>
 
-            <p className="text-[11px] text-[#94A3B8]">
-              Mention <code className="text-slate-200">@autopr</code> in a GitHub PR comment to trigger a follow-up job. Open Pull Requests to inspect a specific PR and its comments.
+            <p className="text-xs text-[#525A65] leading-relaxed">
+              Mention{' '}
+              <code className="font-mono text-[#16191C] bg-[#F7F7F7] px-1.5 py-0.5 rounded border border-[#E5E7EB]">
+                @autopr
+              </code>{' '}
+              in any GitHub review comment on the generated Pull Request to automatically enqueue a follow-up patch job.
             </p>
 
-            <button
-              onClick={() => navigateTo('pull-requests')}
-              className="w-full btn-saas py-2 bg-[#11141D] hover:bg-[#1A1F2E] text-[#F43F5E] border border-[#F43F5E]/30 rounded-lg text-xs font-bold gap-2"
-            >
-              <span>Browse Pull Requests & Comments →</span>
-            </button>
+            <div className="space-y-2 pt-1">
+              {linkedPr && (
+                <button
+                  type="button"
+                  onClick={() => openPullRequestDetail(linkedPr.id)}
+                  className="btn-forge btn-forge-primary w-full py-2.5 rounded-xl text-xs gap-1.5"
+                >
+                  <span>Inspect PR #{linkedPr.pr_number} &amp; Comments</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigateTo('pull-requests')}
+                className="btn-forge btn-forge-secondary w-full py-2.5 rounded-xl text-xs gap-1.5"
+              >
+                <span>Browse All Pull Requests</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -48,6 +48,7 @@ class Job(models.Model):
         max_digits=12, decimal_places=6, default=Decimal("1.00")
     )
     branch_name = models.CharField(max_length=255, blank=True)
+    runtime_profile = models.CharField(max_length=50, blank=True)
     diff = models.TextField(blank=True)
     error_message = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "apps.jobs",
     "apps.pull_request",
     "apps.billing",
+    "apps.ai_assistant",
 ]
 
 MIDDLEWARE = [
@@ -138,3 +139,10 @@ GROQ_API_KEY = config("GROQ_API_KEY")
 
 
 WEBHOOK_BASE_URL = env("WEBHOOK_BASE_URL", default="")
+
+
+RAG_ENABLED = config("RAG_ENABLED", default=False, cast=bool)
+RAG_PDF_PATH = BASE_DIR / "data" / "autopr_knowledge.pdf"
+RAG_CHROMA_DIR = BASE_DIR / "chroma_db"
+RAG_COLLECTION_NAME = "autopr_knowledge"
+RAG_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"

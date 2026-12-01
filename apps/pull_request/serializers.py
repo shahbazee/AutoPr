@@ -13,9 +13,14 @@ class PullRequestSerializer(serializers.ModelSerializer):
         model = PullRequest
         fields = [
             "id",
+            "job",
             "repository",
             "pr_number",
             "url",
+            "title",
+            "body",
+            "head_branch",
+            "base_branch",
             "status",
             "created_at",
         ]

@@ -1,4 +1,5 @@
 import React from 'react';
+import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export default function ToastContainer() {
@@ -7,37 +8,40 @@ export default function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
-      {toasts.map(toast => {
-        let borderClass = 'border-[#1F2432] text-slate-200';
-        if (toast.type === 'success') borderClass = 'border-emerald-500/40 text-emerald-300';
-        if (toast.type === 'warning') borderClass = 'border-amber-500/40 text-amber-300';
+    <div className="fixed bottom-24 right-5 z-[60] flex flex-col gap-2.5 pointer-events-none">
+      {toasts.map((toast) => {
+        let styleClass = 'border-[#E5E7EB] text-[#16191C]';
+        if (toast.type === 'success') {
+          styleClass = 'border-emerald-200 text-[#16191C]';
+        } else if (toast.type === 'warning') {
+          styleClass = 'border-amber-200 text-[#16191C]';
+        }
 
         return (
           <div
             key={toast.id}
-            className={`p-3 rounded-xl bg-[#11141D] border ${borderClass} shadow-xl text-xs font-mono pointer-events-auto flex items-center justify-between gap-3 transition-all duration-300 min-w-[280px] max-w-sm`}
+            role="status"
+            className={`px-3.5 py-3 rounded-xl bg-white border ${styleClass} forge-elevated-shadow text-xs font-medium pointer-events-auto flex items-center justify-between gap-3 transition-all duration-200 min-w-[280px] max-w-sm`}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               {toast.type === 'success' && (
-                <svg className="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               )}
               {toast.type === 'warning' && (
-                <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="12" y1="8" x2="12" y2="12"></line>
-                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
               )}
-              <span>{toast.message}</span>
+              {toast.type !== 'success' && toast.type !== 'warning' && (
+                <Info className="w-4 h-4 text-[#2C89FC] shrink-0" />
+              )}
+              <span className="leading-snug">{toast.message}</span>
             </div>
             <button
+              type="button"
               onClick={() => removeToast(toast.id)}
-              className="text-[#94A3B8] hover:text-white shrink-0 p-0.5"
+              aria-label="Dismiss notification"
+              className="text-[#6B7280] hover:text-[#16191C] shrink-0 p-1 rounded-md hover:bg-[#F7F7F7] transition-colors cursor-pointer"
             >
-              ✕
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         );

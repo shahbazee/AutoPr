@@ -17,7 +17,11 @@ def create_pull_request(job):
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
     }
-    title = job.task_text[:255]
+    first_line = next(
+        (line.strip() for line in job.task_text.splitlines() if line.strip()),
+        f"AutoPR job #{job.id}",
+    )
+    title = first_line[:255]
     payload = {
         "title": title,
         "head": job.branch_name,
@@ -34,7 +38,11 @@ def create_pull_request(job):
         raise GitHubError("GitHub token is invalid or has expired.")
     if response.status_code != 201:
         try:
-            detail = response.json().get("message", "")
+            err_body = response.json()
+            detail = err_body.get("message", "")
+            errors = err_body.get("errors")
+            if errors:
+                detail = f"{detail} ({errors})"
         except ValueError:
             detail = ""
         raise GitHubError(

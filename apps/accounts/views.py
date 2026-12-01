@@ -42,7 +42,9 @@ class GitHubCallbackView(APIView):
         save_state = request.session.pop("oauth_state", None)
         if not code or state != save_state:
             if wants_html:
-                params = urlencode({"auth_error": "Invalid state or missing code."})
+                params = urlencode(
+                    {"auth_error": "Invalid state or missing code."}
+                )
                 return redirect(f"/#{params}")
             return Response(
                 {"detail": "Invalid state or missing code."},
@@ -104,7 +106,7 @@ class GitHubDisconnectView(APIView):
                 {"detail": "GitHub account not connected."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        return Response(status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MeView(generics.RetrieveAPIView):

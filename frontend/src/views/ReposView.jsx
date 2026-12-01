@@ -1,4 +1,13 @@
 import React, { useState } from 'react';
+import {
+  ChevronRight,
+  FolderGit2,
+  GitBranch,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export default function ReposView() {
@@ -10,18 +19,30 @@ export default function ReposView() {
     selectRepoAndLoadIssues,
     triggerSyncRepos,
     isSyncing,
+    toggleRepoStatus,
+    togglingRepoIds,
     setIsCustomTaskModalOpen,
+    setSelectedRepo,
+    setSelectedIssue,
     issuesCountByRepo,
+    jobs,
+    pullRequests,
+    navigateTo,
+    openDiffsExplorer,
     addToast,
   } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState('all');
+
+  const activeRepoCount = repositories.filter((repo) => repo.isActive).length;
 
   const filteredRepos = repositories.filter((repo) => {
     const desc = (repo.description || '').toLowerCase();
     const matchesSearch =
       repo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       desc.includes(searchQuery.toLowerCase());
+    if (scopeFilter === 'on') return matchesSearch && repo.isActive;
+    if (scopeFilter === 'off') return matchesSearch && !repo.isActive;
     if (scopeFilter === 'public') return matchesSearch && !repo.isPrivate;
     if (scopeFilter === 'private') return matchesSearch && repo.isPrivate;
     return matchesSearch;
@@ -36,112 +57,171 @@ export default function ReposView() {
     setIsCustomTaskModalOpen(true);
   };
 
+  const handleQuickCustomJob = (repo) => {
+    setSelectedRepo(repo);
+    setSelectedIssue(null);
+    navigateTo('new-job');
+  };
+
+  const diffReadyCount = jobs.filter((j) => j.hasDiff).length;
+
   return (
     <section className="page-view space-y-6">
-      {/* View Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#1F2432]">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E7EB]">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-white font-['Plus_Jakarta_Sans']">GitHub Repositories</h1>
-            <span className="text-xs font-mono bg-[#2E0A15] text-[#F43F5E] px-2.5 py-0.5 rounded-full font-bold border border-[#F43F5E]/20">
-              {repositories.length} Connected
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#16191C]">
+              GitHub Repositories
+            </h1>
+            <span className="text-xs font-mono bg-[#EBF4FF] text-[#2C89FC] px-2.5 py-0.5 rounded-full font-semibold border border-[#2C89FC]/20 tabular-nums">
+              {repositories.length} Synced
             </span>
+            {isAuthenticated && (
+              <span className="text-xs font-mono bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full font-semibold border border-emerald-200 tabular-nums">
+                {activeRepoCount} ON
+              </span>
+            )}
           </div>
-          <p className="text-xs text-[#94A3B8] mt-1">
-            Select a synchronized repository to triage open issues or dispatch a custom prompt task.
+          <p className="text-sm text-[#525A65] mt-1">
+            Pick a repository to triage open GitHub issues or launch an autonomous coding task.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <button
+            type="button"
             onClick={triggerSyncRepos}
             disabled={isSyncing}
-            className="btn-saas px-3.5 py-1.5 bg-[#11141D] hover:bg-[#1A1F2E] text-slate-200 border border-[#1F2432] rounded-lg text-xs font-semibold gap-2 disabled:opacity-50"
+            className="btn-forge btn-forge-secondary px-3.5 py-2 rounded-xl text-xs gap-2 disabled:opacity-50"
           >
-            <svg className={`w-3.5 h-3.5 text-[#94A3B8] ${isSyncing ? 'animate-spin' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <polyline points="1 20 1 14 7 14"></polyline>
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-            </svg>
+            <RefreshCw className={`w-3.5 h-3.5 text-[#525A65] ${isSyncing ? 'animate-spin' : ''}`} />
             <span>{isSyncing ? 'Syncing...' : 'Sync Repositories'}</span>
           </button>
 
           <button
+            type="button"
             onClick={handleOpenCustomModal}
-            className="btn-saas px-3.5 py-1.5 bg-[#F43F5E] hover:bg-[#E11D48] text-white rounded-lg text-xs font-bold gap-2"
+            className="btn-forge btn-forge-primary px-4 py-2 rounded-xl text-xs gap-1.5"
           >
-            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
+            <Plus className="w-3.5 h-3.5" strokeWidth={2.25} />
             <span>Custom Prompt Task</span>
           </button>
         </div>
       </div>
 
-      {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
+      {/* Quick Workspace Navigation Strip when signed in */}
+      {isAuthenticated && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="forge-card p-4">
+            <div className="text-xs text-[#525A65] font-medium">Synced Repositories</div>
+            <div className="text-2xl font-bold text-[#16191C] mt-1 tabular-nums">
+              {repositories.length}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigateTo('jobs')}
+            className="forge-card p-4 text-left hover:border-[#2C89FC]/45 transition-colors cursor-pointer"
+          >
+            <div className="text-xs text-[#525A65] font-medium">Autonomous Jobs</div>
+            <div className="text-2xl font-bold text-[#16191C] mt-1 tabular-nums">{jobs.length}</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => openDiffsExplorer()}
+            className="forge-card p-4 text-left hover:border-[#2C89FC]/45 transition-colors cursor-pointer"
+          >
+            <div className="text-xs text-[#525A65] font-medium">Patches / Code Diffs</div>
+            <div className="text-2xl font-bold text-[#2C89FC] mt-1 tabular-nums">
+              {diffReadyCount}
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTo('pull-requests')}
+            className="forge-card p-4 text-left hover:border-[#2C89FC]/45 transition-colors cursor-pointer"
+          >
+            <div className="text-xs text-[#525A65] font-medium">Delivered PRs</div>
+            <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
+              {pullRequests.length}
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* Search & Scope Filter */}
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         <div className="relative w-full sm:w-80">
-          <svg className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
+          <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter repositories..."
-            className="w-full pl-9 pr-3 py-1.5 bg-[#11141D] border border-[#1F2432] rounded-lg text-xs text-white placeholder-[#94A3B8] focus:outline-none focus:border-[#F43F5E]"
+            aria-label="Filter repositories"
+            placeholder="Filter repositories by name..."
+            className="forge-field w-full pl-9 pr-3 py-2 rounded-xl text-xs placeholder-[#6B7280]"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 w-full sm:w-auto text-xs">
-          <button
-            onClick={() => setScopeFilter('all')}
-            className={`px-3 py-1 rounded font-medium transition-colors ${scopeFilter === 'all' ? 'bg-[#161A26] text-white border border-[#1F2432]' : 'text-[#94A3B8] hover:text-white'}`}
-          >
-            All
-          </button>
-          <button
-            onClick={() => setScopeFilter('public')}
-            className={`px-3 py-1 rounded font-medium transition-colors ${scopeFilter === 'public' ? 'bg-[#161A26] text-white border border-[#1F2432]' : 'text-[#94A3B8] hover:text-white'}`}
-          >
-            Public
-          </button>
-          <button
-            onClick={() => setScopeFilter('private')}
-            className={`px-3 py-1 rounded font-medium transition-colors ${scopeFilter === 'private' ? 'bg-[#161A26] text-white border border-[#1F2432]' : 'text-[#94A3B8] hover:text-white'}`}
-          >
-            Private
-          </button>
+        <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-white border border-[#E5E7EB] text-xs self-start sm:self-auto">
+          {[
+            { key: 'all', label: 'All' },
+            { key: 'on', label: 'ON' },
+            { key: 'off', label: 'OFF' },
+            { key: 'public', label: 'Public' },
+            { key: 'private', label: 'Private' },
+          ].map((scope) => (
+            <button
+              key={scope.key}
+              type="button"
+              onClick={() => setScopeFilter(scope.key)}
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                scopeFilter === scope.key
+                  ? 'bg-[#16191C] text-white font-semibold'
+                  : 'text-[#525A65] hover:text-[#16191C]'
+              }`}
+            >
+              {scope.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Repo Cards Grid / States */}
       {!isAuthenticated ? (
-        <div className="glass-card p-8 rounded-xl border border-[#1F2432] text-center space-y-4">
-          <h3 className="font-bold text-base text-white font-['Plus_Jakarta_Sans']">
-            Connect Your GitHub Account
-          </h3>
-          <p className="text-xs text-[#94A3B8] max-w-md mx-auto">
-            Authorize with GitHub OAuth to synchronize your repositories and dispatch AutoPR jobs.
-          </p>
-          <button
-            onClick={loginWithGitHub}
-            className="btn-saas px-5 py-2 bg-[#F43F5E] hover:bg-[#E11D48] text-white rounded-lg text-xs font-bold"
-          >
-            Connect GitHub Repository
-          </button>
+        <div className="forge-card p-8 sm:p-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+          <div className="md:col-span-7 space-y-3">
+            <h2 className="text-lg font-bold text-[#16191C]">Connect Your GitHub Account</h2>
+            <p className="text-sm text-[#525A65] leading-relaxed">
+              Authorize AutoPR via GitHub OAuth to sync your repositories, inspect open issues, run Docker sandbox tests, and receive verified Pull Requests.
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={loginWithGitHub}
+                className="btn-forge btn-forge-primary px-5 py-2.5 rounded-xl text-xs"
+              >
+                Connect GitHub Repository
+              </button>
+            </div>
+          </div>
+          <div className="md:col-span-5 forge-card-muted p-5 space-y-2.5 text-xs text-[#16191C]">
+            <div className="font-semibold">3-step workflow once connected</div>
+            <div className="text-[#525A65]">1. Sync repositories &amp; pick an issue</div>
+            <div className="text-[#525A65]">2. Watch Grok + Docker tests in Live Console</div>
+            <div className="text-[#525A65]">3. Audit patches in the Code Diffs tab</div>
+          </div>
         </div>
       ) : isLoadingRepos ? (
-        <div className="glass-card p-8 rounded-xl border border-[#1F2432] text-center text-xs font-mono text-[#94A3B8]">
+        <div className="forge-card p-10 text-center text-xs font-mono text-[#525A65]">
           Loading synchronized repositories...
         </div>
       ) : filteredRepos.length === 0 ? (
-        <div className="glass-card p-8 rounded-xl border border-[#1F2432] text-center space-y-3">
-          <p className="text-xs font-mono text-[#94A3B8]">
+        <div className="forge-card p-10 text-center space-y-3">
+          <p className="text-xs font-mono text-[#525A65]">
             {repositories.length === 0
-              ? 'No repositories synced yet. Click "Sync Repositories" to import from GitHub.'
+              ? 'No repositories synced yet. Click "Sync Repositories" above to import from GitHub.'
               : 'No repositories match your current filter.'}
           </p>
         </div>
@@ -149,47 +229,121 @@ export default function ReposView() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredRepos.map((repo) => {
             const issueCount = issuesCountByRepo[repo.id];
+            const isToggling = Boolean(togglingRepoIds[repo.id]);
+            const [owner, repoSlug] = (repo.name || '').includes('/')
+              ? repo.name.split('/', 2)
+              : ['', repo.name];
+
             return (
               <div
                 key={repo.id}
-                className="glass-card p-5 rounded-xl border border-[#1F2432] space-y-4 hover:border-slate-600 transition-all flex flex-col justify-between"
+                className={`forge-card p-5 space-y-4 transition-all flex flex-col justify-between ${
+                  repo.isActive
+                    ? 'hover:border-[#2C89FC]/45'
+                    : 'bg-[#FAFAFA] opacity-85 border-[#E5E7EB]'
+                }`}
               >
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <button
+                      type="button"
                       onClick={() => selectRepoAndLoadIssues(repo)}
-                      className="font-bold text-sm text-white hover:text-[#F43F5E] transition-colors text-left font-['Plus_Jakarta_Sans']"
+                      className="flex items-center gap-2.5 text-left group cursor-pointer min-w-0"
                     >
-                      {repo.name}
+                      <span className="w-9 h-9 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-[#16191C] flex items-center justify-center shrink-0 group-hover:border-[#2C89FC]/40 group-hover:text-[#2C89FC] transition-colors">
+                        <FolderGit2 className="w-4 h-4" />
+                      </span>
+                      <span className="min-w-0 truncate">
+                        {owner && (
+                          <span className="text-xs font-mono text-[#6B7280]">{owner} / </span>
+                        )}
+                        <span className="font-semibold text-[15px] text-[#16191C] group-hover:text-[#2C89FC] transition-colors">
+                          {repoSlug}
+                        </span>
+                      </span>
                     </button>
-                    <div className="flex items-center gap-1.5">
-                      <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${repo.isPrivate ? 'bg-[#161A26] text-[#94A3B8]' : 'bg-[#F43F5E]/10 text-[#F43F5E] border border-[#F43F5E]/20'}`}>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-[11px] font-mono px-2 py-0.5 rounded-full border ${
+                          repo.isPrivate
+                            ? 'bg-[#F7F7F7] text-[#525A65] border-[#E5E7EB]'
+                            : 'bg-[#EBF4FF] text-[#2C89FC] border-[#2C89FC]/20'
+                        }`}
+                      >
                         {repo.isPrivate ? 'Private' : 'Public'}
                       </span>
-                      <div className="flex items-center gap-1 text-xs font-mono text-[#94A3B8]">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        <span>{repo.isActive ? 'Active' : 'Inactive'}</span>
-                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={repo.isActive}
+                        aria-label={`Switch ${repo.name} ${repo.isActive ? 'OFF' : 'ON'}`}
+                        disabled={isToggling}
+                        onClick={() => toggleRepoStatus(repo, !repo.isActive)}
+                        title={
+                          repo.isActive
+                            ? 'Repository is ON — click to switch OFF'
+                            : 'Repository is OFF — click to switch ON'
+                        }
+                        className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full border text-[11px] font-mono font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                          repo.isActive
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100/70'
+                            : 'bg-[#F3F4F6] border-[#E5E7EB] text-[#6B7280] hover:bg-[#E5E7EB]/60'
+                        }`}
+                      >
+                        <span
+                          className={`w-7 h-4 rounded-full p-0.5 flex items-center transition-colors ${
+                            repo.isActive
+                              ? 'bg-emerald-500 justify-end'
+                              : 'bg-[#CBD5E1] justify-start'
+                          }`}
+                        >
+                          <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
+                        </span>
+                        <span className="min-w-[22px] text-center">
+                          {isToggling ? '...' : repo.isActive ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
                     </div>
                   </div>
-                  <p className="text-xs text-[#94A3B8] leading-relaxed font-mono truncate">{repo.cloneUrl}</p>
+                  <p className="text-xs text-[#6B7280] font-mono truncate">{repo.cloneUrl}</p>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-[#1F2432] text-xs">
-                  <div className="flex items-center gap-3 text-[#94A3B8] font-mono">
-                    <span>Branch: <strong className="text-slate-200">{repo.defaultBranch}</strong></span>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5 border-t border-[#E5E7EB] text-xs">
+                  <div className="flex items-center gap-3 text-[#525A65] font-mono">
+                    <span className="inline-flex items-center gap-1 text-[#16191C]">
+                      <GitBranch className="w-3 h-3 text-[#2C89FC]" />
+                      <span>{repo.defaultBranch}</span>
+                    </span>
+                    <span>•</span>
                     <span>{repo.updatedAt}</span>
                   </div>
 
-                  <button
-                    onClick={() => selectRepoAndLoadIssues(repo)}
-                    className="btn-saas px-3 py-1 bg-[#F43F5E] hover:bg-[#E11D48] text-white rounded text-xs font-bold gap-1.5 shadow-sm"
-                  >
-                    <span>{issueCount !== undefined ? `Issues (${issueCount})` : 'Issues'}</span>
-                    <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <polyline points="9 18 15 12 9 6"></polyline>
-                    </svg>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!repo.isActive}
+                      onClick={() => handleQuickCustomJob(repo)}
+                      title={
+                        repo.isActive
+                          ? 'Create custom job on this repository'
+                          : 'Switch repository ON before creating a task'
+                      }
+                      className="btn-forge btn-forge-secondary min-h-[32px] px-2.5 py-1 rounded-lg text-xs gap-1 disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <PencilLine className="w-3 h-3 text-[#2C89FC]" />
+                      <span>Task</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => selectRepoAndLoadIssues(repo)}
+                      className="btn-forge btn-forge-primary min-h-[32px] px-3 py-1 rounded-lg text-xs gap-1"
+                    >
+                      <span>{issueCount !== undefined ? `Issues (${issueCount})` : 'Issues'}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             );

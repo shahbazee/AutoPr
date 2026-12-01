@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import Lenis from 'lenis';
 import {
   ApiError,
   cancelJob as apiCancelJob,
   clearAuthSession,
   createJob as apiCreateJob,
   disconnectGitHub as apiDisconnectGitHub,
+  fetchAnalytics,
   fetchBillingUsage,
   fetchHealth,
   fetchJob,
@@ -26,6 +28,7 @@ import {
   setAuthExpiredHandler,
   streamJob,
   syncRepos as apiSyncRepos,
+  toggleRepoActive as apiToggleRepoActive,
 } from '../api/client';
 
 const AppContext = createContext();
@@ -64,7 +67,6 @@ export function formatRelativeTime(isoString) {
 function getStageFromStatus(status, events = []) {
   switch (status) {
     case 'queued':
-      return 1;
     case 'cloning':
       return 1;
     case 'analyzing':
@@ -142,12 +144,19 @@ function normalizeJob(item, repoList = []) {
     taskText: item.task_text || '',
     issueTitle: `${titlePrefix}${firstLine || 'AutoPR Task'}`,
     status: item.status,
+    runtimeProfile: item.runtime_profile || '',
     attemptCount: item.attempt_count ?? 0,
     maxAttempts: item.max_attempts ?? 3,
     attempts: `${item.attempt_count ?? 0}/${item.max_attempts ?? 3}`,
     maxCost: item.max_cost || '1.00',
+    totalCost:
+      item.total_cost !== undefined && item.total_cost !== null
+        ? Number.parseFloat(item.total_cost) || 0
+        : null,
     branchName: item.branch_name || '',
     errorMessage: item.error_message || '',
+    hasDiff: Boolean(item.has_diff),
+    pullRequestId: item.pull_request_id ?? null,
     createdAt: item.created_at,
     startedAt: item.started_at,
     finishedAt: item.finished_at,
@@ -176,6 +185,8 @@ function formatEventLogLine(ev) {
 
 export function AppProvider({ children }) {
   const [currentView, setCurrentView] = useState('landing');
+  const [jobDetailTab, setJobDetailTab] = useState('console');
+  const lenisRef = useRef(null);
 
   // Auth & User state
   const [user, setUser] = useState(null);
@@ -204,6 +215,18 @@ export function AppProvider({ children }) {
   const [usageLoading, setUsageLoading] = useState(false);
   const [healthStatus, setHealthStatus] = useState({ status: 'checking' });
 
+  // Analytics Dashboard state
+  const [analyticsData, setAnalyticsData] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState('');
+  const [analyticsFilters, setAnalyticsFilters] = useState({
+    from: '',
+    to: '',
+    period: 'daily',
+    repo: '',
+    trigger: 'all',
+  });
+
   const [selectedRepo, setSelectedRepo] = useState(null);
   const [selectedIssue, setSelectedIssue] = useState(null);
 
@@ -219,12 +242,18 @@ export function AppProvider({ children }) {
     attempts: [],
   });
 
+  // Dedicated Diffs Explorer state
+  const [selectedDiffJobId, setSelectedDiffJobId] = useState(null);
+  const [jobDiffsById, setJobDiffsById] = useState({});
+  const [loadingDiffJobId, setLoadingDiffJobId] = useState(null);
+
   // UI state
   const [isCustomTaskModalOpen, setIsCustomTaskModalOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [pollingActive, setPollingActive] = useState(true);
   const [autoScroll, setAutoScroll] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [togglingRepoIds, setTogglingRepoIds] = useState({});
   const [isLoadingRepos, setIsLoadingRepos] = useState(false);
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
   const [isCreatingJob, setIsCreatingJob] = useState(false);
@@ -235,6 +264,125 @@ export function AppProvider({ children }) {
   useEffect(() => {
     repositoriesRef.current = repositories;
   }, [repositories]);
+
+  // Lenis Global Smooth Scrolling + Scroll Progress Indicator
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const updateProgress = (scrollPos) => {
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const ratio = Math.min(1, Math.max(0, scrollPos / maxScroll));
+      document.documentElement.style.setProperty('--scroll-progress', ratio.toFixed(4));
+    };
+
+    const prefersReduced =
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      const onNativeScroll = () => updateProgress(window.scrollY || 0);
+      window.addEventListener('scroll', onNativeScroll, { passive: true });
+      onNativeScroll();
+      return () => window.removeEventListener('scroll', onNativeScroll);
+    }
+
+    const lenis = new Lenis({
+      duration: 1.05,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      allowNestedScroll: true,
+      wheelMultiplier: 0.95,
+      touchMultiplier: 1.5,
+    });
+    lenisRef.current = lenis;
+
+    lenis.on('scroll', ({ scroll }) => {
+      updateProgress(scroll);
+    });
+
+    let rafId = 0;
+    const raf = (time) => {
+      lenis.raf(time);
+      rafId = window.requestAnimationFrame(raf);
+    };
+    rafId = window.requestAnimationFrame(raf);
+    updateProgress(window.scrollY || 0);
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined' && document.body) {
+      resizeObserver = new ResizeObserver(() => {
+        lenis.resize();
+        updateProgress(window.scrollY || 0);
+      });
+      resizeObserver.observe(document.body);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, []);
+
+  // Re-measure scroll height when views or async data update
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (lenisRef.current) {
+        lenisRef.current.resize();
+      }
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const ratio = Math.min(1, Math.max(0, (window.scrollY || 0) / maxScroll));
+      document.documentElement.style.setProperty('--scroll-progress', ratio.toFixed(4));
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [
+    currentView,
+    jobDetailTab,
+    analyticsData,
+    jobs.length,
+    pullRequests.length,
+    repositories.length,
+    selectedDiffJobId,
+  ]);
+
+  const scrollToTop = useCallback((immediate = false) => {
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(0, { immediate });
+    } else {
+      window.scrollTo({ top: 0, behavior: immediate ? 'auto' : 'smooth' });
+    }
+  }, []);
+
+  const scrollToSection = useCallback(
+    (sectionId) => {
+      const scrollNow = () => {
+        const el = document.getElementById(sectionId);
+        if (!el) return;
+        if (lenisRef.current) {
+          lenisRef.current.scrollTo(el, { offset: -76, duration: 1.1 });
+        } else {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      };
+
+      if (currentView !== 'landing') {
+        setCurrentView('landing');
+        setTimeout(scrollNow, 90);
+      } else {
+        scrollNow();
+      }
+    },
+    [currentView]
+  );
 
   const addToast = useCallback((message, type = 'info') => {
     const id = Date.now() + Math.random();
@@ -248,13 +396,22 @@ export function AppProvider({ children }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const navigateTo = useCallback((viewId) => {
-    setCurrentView(viewId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const navigateTo = useCallback(
+    (viewId) => {
+      if (viewId !== 'landing' && !getAccessToken()) {
+        addToast('Please sign in with GitHub to access the Dashboard.', 'info');
+        window.location.href = getGitHubLoginUrl();
+        return;
+      }
+      setCurrentView(viewId);
+      scrollToTop(false);
+    },
+    [addToast, scrollToTop]
+  );
 
   const resetSessionState = useCallback(() => {
     setIsAuthenticated(false);
+    setCurrentView('landing');
     setUser(null);
     setRepositories([]);
     setIssues([]);
@@ -266,6 +423,8 @@ export function AppProvider({ children }) {
     setBillingBalance(null);
     setBillingBalanceError('');
     setUsageRecords([]);
+    setAnalyticsData(null);
+    setAnalyticsError('');
     setSelectedRepo(null);
     setSelectedIssue(null);
     setActiveJobId(null);
@@ -278,6 +437,9 @@ export function AppProvider({ children }) {
       output_tokens: 0,
       attempts: [],
     });
+    setSelectedDiffJobId(null);
+    setJobDiffsById({});
+    setLoadingDiffJobId(null);
   }, []);
 
   useEffect(() => {
@@ -297,6 +459,31 @@ export function AppProvider({ children }) {
       setHealthStatus({ status: 'error' });
     }
   }, []);
+
+  const loadAnalytics = useCallback(
+    async (overrideFilters = null) => {
+      if (!getAccessToken()) return null;
+      const nextFilters = overrideFilters
+        ? { ...analyticsFilters, ...overrideFilters }
+        : analyticsFilters;
+      if (overrideFilters) {
+        setAnalyticsFilters(nextFilters);
+      }
+      setAnalyticsLoading(true);
+      setAnalyticsError('');
+      try {
+        const data = await fetchAnalytics(nextFilters);
+        setAnalyticsData(data);
+        return data;
+      } catch (err) {
+        setAnalyticsError(err.message || 'Failed to load analytics.');
+        return null;
+      } finally {
+        setAnalyticsLoading(false);
+      }
+    },
+    [analyticsFilters]
+  );
 
   const loadRepos = useCallback(async () => {
     if (!getAccessToken()) return [];
@@ -390,6 +577,22 @@ export function AppProvider({ children }) {
     }
   }, []);
 
+  const loadJobDiff = useCallback(async (jobId) => {
+    if (!jobId || !getAccessToken()) return '';
+    setLoadingDiffJobId(jobId);
+    try {
+      const data = await fetchJobDiff(jobId);
+      const diffText = data?.diff || '';
+      setJobDiffsById((prev) => ({ ...prev, [jobId]: diffText }));
+      return diffText;
+    } catch {
+      setJobDiffsById((prev) => ({ ...prev, [jobId]: '' }));
+      return '';
+    } finally {
+      setLoadingDiffJobId((curr) => (curr === jobId ? null : curr));
+    }
+  }, []);
+
   const loadJobDetails = useCallback(
     async (jobId) => {
       if (!jobId || !getAccessToken()) return;
@@ -422,7 +625,9 @@ export function AppProvider({ children }) {
           formattedEvents.length > 0
             ? formattedEvents[formattedEvents.length - 1].id
             : 0;
-        setActiveJobDiff(diffData?.diff || '');
+        const diffText = diffData?.diff || '';
+        setActiveJobDiff(diffText);
+        setJobDiffsById((prev) => ({ ...prev, [normalized.id]: diffText }));
         setActiveJobCost(
           costData || {
             total_cost: '0.000000',
@@ -455,12 +660,18 @@ export function AppProvider({ children }) {
         loadPullRequests(),
         loadBillingBalance(),
         loadBillingUsage(),
+        loadAnalytics(),
       ]);
       const jobList = await loadJobs(repoList);
       if (jobList.length > 0) {
         const running = jobList.find((j) => ACTIVE_JOB_STATUSES.has(j.status));
         const target = running || jobList[0];
+        const diffTarget = jobList.find((j) => j.hasDiff) || target;
+        setSelectedDiffJobId(diffTarget.id);
         await loadJobDetails(target.id);
+        if (diffTarget.id !== target.id) {
+          await loadJobDiff(diffTarget.id);
+        }
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -474,9 +685,11 @@ export function AppProvider({ children }) {
     }
   }, [
     addToast,
+    loadAnalytics,
     loadBillingBalance,
     loadBillingUsage,
     loadJobDetails,
+    loadJobDiff,
     loadJobs,
     loadPullRequests,
     loadRepos,
@@ -498,11 +711,8 @@ export function AppProvider({ children }) {
         saveAuthSession({ access, refresh, username });
         setIsAuthenticated(true);
         window.history.replaceState(null, '', window.location.pathname);
-        addToast(
-          `GitHub OAuth authorized for @${username || 'user'}`,
-          'success'
-        );
-        setCurrentView('repos');
+        addToast(`GitHub OAuth authorized for @${username || 'user'}`, 'success');
+        setCurrentView('dashboard');
         loadAuthenticatedWorkspace();
         return;
       }
@@ -573,6 +783,7 @@ export function AppProvider({ children }) {
     try {
       const result = await apiSyncRepos();
       const updated = await loadRepos();
+      loadAnalytics();
       const count = result?.synced ?? updated.length;
       addToast(`Successfully synchronized ${count} repositories from GitHub.`, 'success');
     } catch (err) {
@@ -580,7 +791,66 @@ export function AppProvider({ children }) {
     } finally {
       setIsSyncing(false);
     }
-  }, [addToast, loadRepos, loginWithGitHub]);
+  }, [addToast, loadAnalytics, loadRepos, loginWithGitHub]);
+
+  const toggleRepoStatus = useCallback(
+    async (repo, nextActive) => {
+      if (!repo?.id) return null;
+      if (!getAccessToken()) {
+        loginWithGitHub();
+        return null;
+      }
+
+      const prevActive = Boolean(repo.isActive);
+      const targetState = typeof nextActive === 'boolean' ? nextActive : !prevActive;
+
+      setTogglingRepoIds((prev) => ({ ...prev, [repo.id]: true }));
+      setRepositories((prev) =>
+        prev.map((item) =>
+          item.id === repo.id ? { ...item, isActive: targetState } : item
+        )
+      );
+      setSelectedRepo((prev) =>
+        prev?.id === repo.id ? { ...prev, isActive: targetState } : prev
+      );
+
+      try {
+        const updatedRaw = await apiToggleRepoActive(repo.id, targetState);
+        const updated = normalizeRepo(updatedRaw);
+        setRepositories((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+        setSelectedRepo((prev) =>
+          prev?.id === updated.id ? updated : prev
+        );
+        addToast(
+          updated.isActive
+            ? `${updated.name} switched ON for autonomous jobs.`
+            : `${updated.name} switched OFF.`,
+          updated.isActive ? 'success' : 'info'
+        );
+        return updated;
+      } catch (err) {
+        setRepositories((prev) =>
+          prev.map((item) =>
+            item.id === repo.id ? { ...item, isActive: prevActive } : item
+          )
+        );
+        setSelectedRepo((prev) =>
+          prev?.id === repo.id ? { ...prev, isActive: prevActive } : prev
+        );
+        addToast(err.message || 'Could not update repository switch.', 'warning');
+        return null;
+      } finally {
+        setTogglingRepoIds((prev) => {
+          const next = { ...prev };
+          delete next[repo.id];
+          return next;
+        });
+      }
+    },
+    [addToast, loginWithGitHub]
+  );
 
   const dispatchNewJob = useCallback(
     async ({ repositoryId, taskText, issueNumber = null }) => {
@@ -602,6 +872,7 @@ export function AppProvider({ children }) {
         setJobs((prev) => [normalized, ...prev]);
         setActiveJob(normalized);
         setActiveJobId(normalized.id);
+        setSelectedDiffJobId(normalized.id);
         setActiveJobEvents([]);
         setActiveJobDiff('');
         setActiveJobCost({
@@ -612,12 +883,14 @@ export function AppProvider({ children }) {
         });
         lastEventIdRef.current = 0;
         setPollingActive(true);
+        setJobDetailTab('console');
         addToast(
           `AutoPR Job #${normalized.id} queued for ${normalized.repoName}!`,
           'success'
         );
         navigateTo('job-detail');
         await loadJobDetails(normalized.id);
+        loadAnalytics();
         return normalized;
       } catch (err) {
         addToast(err.message || 'Failed to create AutoPR job.', 'warning');
@@ -626,7 +899,7 @@ export function AppProvider({ children }) {
         setIsCreatingJob(false);
       }
     },
-    [addToast, loadJobDetails, loginWithGitHub, navigateTo]
+    [addToast, loadAnalytics, loadJobDetails, loginWithGitHub, navigateTo]
   );
 
   const handleCancelJob = useCallback(
@@ -642,6 +915,7 @@ export function AppProvider({ children }) {
         if (activeJobId === normalized.id) {
           setActiveJob(normalized);
         }
+        loadAnalytics();
         addToast(`Job #${normalized.id} cancelled.`, 'warning');
       } catch (err) {
         addToast(err.message || `Could not cancel job #${jobId}.`, 'warning');
@@ -649,17 +923,38 @@ export function AppProvider({ children }) {
         setIsCancellingJob(false);
       }
     },
-    [activeJobId, addToast]
+    [activeJobId, addToast, loadAnalytics]
   );
 
   const openJobDetail = useCallback(
-    async (jobId) => {
+    async (jobId, initialTab = 'console') => {
       setActiveJobId(jobId);
+      setJobDetailTab(initialTab);
       setPollingActive(true);
       navigateTo('job-detail');
       await loadJobDetails(jobId);
     },
     [loadJobDetails, navigateTo]
+  );
+
+  const openDiffsExplorer = useCallback(
+    async (jobId = null) => {
+      const targetId =
+        jobId ||
+        selectedDiffJobId ||
+        jobs.find((j) => j.hasDiff)?.id ||
+        activeJobId ||
+        jobs[0]?.id ||
+        null;
+      if (targetId) {
+        setSelectedDiffJobId(targetId);
+      }
+      navigateTo('diffs');
+      if (targetId) {
+        await loadJobDiff(targetId);
+      }
+    },
+    [activeJobId, jobs, loadJobDiff, navigateTo, selectedDiffJobId]
   );
 
   const openNewJobView = useCallback(() => {
@@ -712,6 +1007,9 @@ export function AppProvider({ children }) {
         ]);
         setSelectedPullRequest(prData);
         setSelectedPrComments(Array.isArray(commentsData) ? commentsData : []);
+        if (prData?.job) {
+          loadJobDiff(prData.job);
+        }
       } catch (err) {
         addToast(err.message || `Failed to load pull request #${prId}.`, 'warning');
       } finally {
@@ -719,7 +1017,7 @@ export function AppProvider({ children }) {
         setSelectedPrCommentsLoading(false);
       }
     },
-    [addToast, navigateTo]
+    [addToast, loadJobDiff, navigateTo]
   );
 
   // Poll active job stream while viewing JobDetailView
@@ -754,8 +1052,7 @@ export function AppProvider({ children }) {
         if (nextStatus && nextStatus !== activeJob.status) {
           await loadJobDetails(activeJobId);
           if (TERMINAL_JOB_STATUSES.has(nextStatus)) {
-            await loadPullRequests();
-            await loadBillingUsage();
+            await Promise.all([loadPullRequests(), loadBillingUsage(), loadAnalytics()]);
             if (nextStatus === 'pr_opened' || nextStatus === 'done') {
               addToast(`Job #${activeJobId} completed (${nextStatus})!`, 'success');
             } else if (nextStatus === 'failed') {
@@ -774,6 +1071,7 @@ export function AppProvider({ children }) {
     activeJobId,
     addToast,
     currentView,
+    loadAnalytics,
     loadBillingUsage,
     loadJobDetails,
     loadPullRequests,
@@ -790,7 +1088,11 @@ export function AppProvider({ children }) {
   const value = {
     currentView,
     navigateTo,
+    scrollToSection,
+    scrollToTop,
     openNewJobView,
+    jobDetailTab,
+    setJobDetailTab,
     user,
     displayUsername,
     isAuthenticated,
@@ -825,6 +1127,12 @@ export function AppProvider({ children }) {
     usageRecords,
     usageLoading,
     loadBillingUsage,
+    analyticsData,
+    analyticsLoading,
+    analyticsError,
+    analyticsFilters,
+    setAnalyticsFilters,
+    loadAnalytics,
     healthStatus,
     checkHealth,
     selectedRepo,
@@ -841,6 +1149,12 @@ export function AppProvider({ children }) {
     refreshJobDetail,
     handleCancelJob,
     isCancellingJob,
+    selectedDiffJobId,
+    setSelectedDiffJobId,
+    jobDiffsById,
+    loadingDiffJobId,
+    loadJobDiff,
+    openDiffsExplorer,
     isCustomTaskModalOpen,
     setIsCustomTaskModalOpen,
     toasts,
@@ -852,6 +1166,8 @@ export function AppProvider({ children }) {
     setAutoScroll,
     isSyncing,
     triggerSyncRepos,
+    togglingRepoIds,
+    toggleRepoStatus,
     dispatchNewJob,
     isCreatingJob,
   };

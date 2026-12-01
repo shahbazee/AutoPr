@@ -38,6 +38,26 @@ class RepoListView(generics.ListAPIView):
         return Repository.objects.filter(owner=self.request.user)
 
 
+class RepoDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, repo_id):
+        repo = get_object_or_404(Repository, id=repo_id, owner=request.user)
+        raw_val = request.data.get("is_active")
+        if raw_val is None:
+            next_val = not repo.is_active
+        elif isinstance(raw_val, bool):
+            next_val = raw_val
+        else:
+            return Response(
+                {"detail": "is_active must be a boolean."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        repo.is_active = next_val
+        repo.save(update_fields=["is_active"])
+        return Response(RepositorySerializer(repo).data)
+
+
 class RepoIssuesView(APIView):
     permission_classes = [IsAuthenticated]
 

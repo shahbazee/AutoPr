@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 
 from django.conf import settings
@@ -6,33 +7,71 @@ from django.utils.text import slugify
 from apps.accounts.services.crypto import decrypt_token
 
 
+def _get_token(job):
+    account = getattr(job.user, "github_account", None)
+    if account is None:
+        raise RuntimeError("GitHub account not connected.")
+    return decrypt_token(account.access_token)
+
+
+def _run_git(command, cwd=None, token=None):
+    result = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        cwd=str(cwd) if cwd else None,
+        timeout=120,
+    )
+    if result.returncode != 0:
+        err = result.stderr
+        if token:
+            err = err.replace(token, "***")
+        raise RuntimeError(err)
+    return result
+
+
 def clone_repo(job):
     repo = job.repository
     path = settings.BASE_DIR / "workspaces" / f"job_{job.id}"
     if path.exists():
         return path
-    result = subprocess.run(
-        ["git", "clone", repo.clone_url, str(path)],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr)
+    url = repo.clone_url
+    token = None
+    if repo.is_private:
+        token = _get_token(job)
+        url = url.replace("https://", f"https://{token}@")
+    _run_git(["git", "clone", url, str(path)], token=token)
     return path
 
 
 def checkout_branch(job, branch):
     path = settings.BASE_DIR / "workspaces" / f"job_{job.id}"
-    result = subprocess.run(
-        ["git", "checkout", branch],
-        capture_output=True,
-        text=True,
-        cwd=str(path),
-        timeout=120,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr)
+    _run_git(["git", "checkout", branch], cwd=path)
+
+
+def _cleanup_temp_artifacts(repo_path, job_id):
+    for cache_name in ("__pycache__", ".pytest_cache", ".vitest"):
+        for cache_dir in repo_path.rglob(cache_name):
+            if cache_dir.is_dir() and ".git" not in cache_dir.parts:
+                shutil.rmtree(cache_dir, ignore_errors=True)
+    for env_dir_name in ("node_modules", ".venv"):
+        for env_dir in repo_path.rglob(env_dir_name):
+            if (
+                env_dir.is_dir()
+                and ".git" not in env_dir.parts
+                and not any(env_dir.iterdir())
+            ):
+                env_dir.rmdir()
+    for temp_test in repo_path.rglob(f"test_autopr_job_{job_id}.*"):
+        if temp_test.is_file() and ".git" not in temp_test.parts:
+            temp_test.unlink()
+    for tests_dir in repo_path.rglob("tests"):
+        if (
+            tests_dir.is_dir()
+            and ".git" not in tests_dir.parts
+            and not any(tests_dir.iterdir())
+        ):
+            tests_dir.rmdir()
 
 
 def push_changes(job):
@@ -41,15 +80,14 @@ def push_changes(job):
     if job.parent_job is not None:
         branch = job.parent_job.branch_name
     else:
-        slug = slugify(job.task_text)[:50]
+        slug = slugify(job.task_text)[:50].strip("-") or "task"
         branch = f"autopr/job-{job.id}-{slug}"
     job.branch_name = branch
     job.save(update_fields=["branch_name"])
-    account = getattr(job.user, "github_account", None)
-    if account is None:
-        raise RuntimeError("GitHub account not connected.")
-    token = decrypt_token(account.access_token)
+    _cleanup_temp_artifacts(path, job.id)
+    token = _get_token(job)
     url = repo.clone_url.replace("https://", f"https://{token}@")
+    commit_msg = job.task_text.strip() or f"AutoPR job #{job.id}"
     commands = [
         ["git", "checkout", "-B", branch],
         ["git", "add", "-A"],
@@ -61,18 +99,10 @@ def push_changes(job):
             "user.email=autopr@autopr.local",
             "commit",
             "-m",
-            job.task_text,
+            commit_msg,
         ],
         ["git", "push", url, branch],
     ]
     for command in commands:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            cwd=str(path),
-            timeout=120,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(result.stderr)
+        _run_git(command, cwd=path, token=token)
     return branch

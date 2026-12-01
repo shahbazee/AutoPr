@@ -1,3 +1,7 @@
+import ast
+import json
+import time
+
 import requests
 from django.conf import settings
 
@@ -25,16 +29,156 @@ SYSTEM_PROMPT = (
     "Do not change unrelated code."
 )
 
-TEST_SYSTEM_PROMPT = (
+EDIT_SYSTEM_PROMPT = (
     "You are an expert Python developer. "
-    "Write a pytest test file that checks the expected "
-    "behaviour described in the task. "
-    "Use ONLY the Python standard library. "
-    "Return ONLY the Python test code. "
-    "No explanations, no markdown fences, no extra text. "
-    "Test the behaviour the task asks for, "
-    "not the current code."
+    "Implement the requested task in the repository. "
+    "Respond ONLY with a valid JSON object matching this schema:\n"
+    '{"edits": [{"path": "relative/path.py", '
+    '"action": "create" | "replace" | "write" | "delete", '
+    '"old_code": "exact snippet to replace (for replace)", '
+    '"new_code": "replacement snippet (for replace)", '
+    '"content": "full file content (for create or write)"}]}\n'
+    "Rules:\n"
+    "- Use 'create' with 'content' when adding a new file.\n"
+    "- Use 'replace' with exact 'old_code' and 'new_code' for "
+    "existing files (required for TRUNCATED files).\n"
+    "- Use 'write' with full 'content' only for small, "
+    "non-truncated existing files.\n"
+    "- Never output unified diffs, markdown fences, or extra text."
 )
+
+PROFILE_STACKS = {
+    "python": ("Python", "relative/path.py"),
+    "django": ("Python and Django", "app/views.py"),
+    "fastapi": ("Python and FastAPI", "app/main.py"),
+    "react": ("JavaScript/TypeScript and React", "src/App.jsx"),
+    "vue": ("JavaScript/TypeScript and Vue", "src/App.vue"),
+    "angular": ("TypeScript and Angular", "src/app/app.ts"),
+    "node": ("Node.js (JavaScript/TypeScript)", "src/index.js"),
+}
+
+TEST_PROMPT_SPECS = {
+    "pytest": (
+        "You are an expert Python developer. "
+        "Write a pytest test file that checks the expected "
+        "behaviour described in the task. "
+        "Use ONLY the Python standard library. "
+        "Return ONLY the Python test code. "
+        "No explanations, no markdown fences, no extra text. "
+        "Test the behaviour the task asks for, "
+        "not the current code.",
+        "Return only the pytest test file for this task.",
+    ),
+    "django": (
+        "You are an expert Python and Django developer. "
+        "Write a Django test file using django.test.TestCase or "
+        "unittest.TestCase that checks the expected behaviour "
+        "described in the task. "
+        "Return ONLY the Python test code. "
+        "No explanations, no markdown fences, no extra text. "
+        "Test the behaviour the task asks for, "
+        "not the current code.",
+        "Return only the Django test file for this task.",
+    ),
+    "vitest": (
+        "You are an expert JavaScript/TypeScript developer. "
+        "Write a Vitest test file using describe, it/test, and expect "
+        "from 'vitest' that checks the expected behaviour described in "
+        "the task. "
+        "Return ONLY the JS/TS test code. "
+        "No explanations, no markdown fences, no extra text. "
+        "Test the behaviour the task asks for, "
+        "not the current code.",
+        "Return only the Vitest test file for this task.",
+    ),
+    "jest": (
+        "You are an expert JavaScript/TypeScript developer. "
+        "Write a Jest test file using describe, test/it, and expect "
+        "that checks the expected behaviour described in the task. "
+        "Return ONLY the JS/TS test code. "
+        "No explanations, no markdown fences, no extra text. "
+        "Test the behaviour the task asks for, "
+        "not the current code.",
+        "Return only the Jest test file for this task.",
+    ),
+    "node": (
+        "You are an expert Node.js developer. "
+        "Write a Node.js test file using 'node:test' and "
+        "'node:assert/strict' that checks the expected behaviour "
+        "described in the task. "
+        "Return ONLY the JavaScript test code. "
+        "No explanations, no markdown fences, no extra text.",
+        "Return only the Node.js test file for this task.",
+    ),
+}
+
+TEST_SYSTEM_PROMPT = TEST_PROMPT_SPECS["pytest"][0]
+
+
+def build_edit_system_prompt(profile=None):
+    name = getattr(profile, "name", "python") if profile else "python"
+    role_label, sample_path = PROFILE_STACKS.get(
+        name, PROFILE_STACKS["python"]
+    )
+    return (
+        f"You are an expert {role_label} developer. "
+        "Implement the requested task in the repository. "
+        "Respond ONLY with a valid JSON object matching this schema:\n"
+        f'{{"edits": [{{"path": "{sample_path}", '
+        '"action": "create" | "replace" | "write" | "delete", '
+        '"old_code": "exact snippet to replace (for replace)", '
+        '"new_code": "replacement snippet (for replace)", '
+        '"content": "full file content (for create or write)"}]}\n'
+        "Rules:\n"
+        "- Use 'create' with 'content' when adding a new file.\n"
+        "- Use 'replace' with exact 'old_code' and 'new_code' for "
+        "existing files (required for TRUNCATED files).\n"
+        "- Use 'write' with full 'content' only for small, "
+        "non-truncated existing files.\n"
+        "- Never output unified diffs, markdown fences, or extra text."
+    )
+
+
+def build_test_system_prompt(profile=None):
+    framework = (
+        getattr(profile, "test_framework", "pytest") if profile else "pytest"
+    )
+    spec = TEST_PROMPT_SPECS.get(framework, TEST_PROMPT_SPECS["pytest"])
+    return spec[0]
+
+
+class GroqResponseError(ValueError):
+    def __init__(self, message, input_tokens=0, output_tokens=0):
+        super().__init__(message)
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+
+
+def _post_groq(payload, retries=3):
+    headers = {
+        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    for attempt in range(retries + 1):
+        response = requests.post(
+            GROQ_API_URL,
+            headers=headers,
+            json=payload,
+            timeout=120,
+        )
+        if (
+            response.status_code in (429, 500, 502, 503, 504)
+            and attempt < retries
+        ):
+            retry_after = response.headers.get("Retry-After")
+            try:
+                wait = min(float(retry_after), 20.0)
+            except (TypeError, ValueError):
+                wait = float(2 ** (attempt + 1))
+            time.sleep(wait)
+            continue
+        response.raise_for_status()
+        return response.json()
 
 
 def build_prompt(task_text, files):
@@ -46,30 +190,84 @@ def build_prompt(task_text, files):
     return "\n".join(parts)
 
 
-def build_test_prompt(task_text, files):
+def build_edit_prompt(task_text, files, repo_tree=None):
+    parts = [f"Task:\n{task_text}"]
+    if repo_tree:
+        tree_lines = "\n".join(f"- {path}" for path in repo_tree)
+        parts.append(f"Repository files:\n{tree_lines}")
+    for file in files:
+        note = " (TRUNCATED - use replace)" if file.get("truncated") else ""
+        parts.append(f"=== FILE: {file['path']}{note} ===")
+        parts.append(file["content"].rstrip("\n"))
+    parts.append("Return ONLY the JSON object with the edits list.")
+    return "\n\n".join(parts)
+
+
+def build_test_prompt(
+    task_text,
+    files,
+    diff=None,
+    repo_tree=None,
+    profile=None,
+    test_relpath=None,
+):
     parts = [f"Task: {task_text}\n"]
+    if repo_tree:
+        tree_text = "\n".join(f"- {p}" for p in repo_tree)
+        parts.append(f"Repository files:\n{tree_text}\n")
     for file in files:
         parts.append(f"---{file['path']}---\n")
         parts.append(f"{file['content']}\n")
-    repo_paths = ", ".join(file["path"] for file in files)
-    parts.append(
-        "Note: This test file will be saved in tests/ and pytest runs from "
-        "the repository root (which is on sys.path)."
-    )
-    if repo_paths:
+    if diff:
         parts.append(
-            f"Exact files relative to the repository root: {repo_paths}."
+            "Applied code changes (import from the exact file and "
+            "function/export names shown here, while asserting the behavior "
+            f"requested in the task):\n{diff[:6000]}\n"
         )
-    parts.append(
-        "Prefer plain imports from the repository root using the exact "
-        "module name shown above (e.g. `from <module> import ...`). "
-        "If you build a file path for open() or importlib, resolve it from "
-        "the repository root via "
-        'os.path.join(os.path.dirname(__file__), "..", "<exact_path>"), '
-        "never os.path.dirname(__file__) alone. "
-        "Use the exact filenames shown above without altering them."
+    repo_paths = ", ".join(file["path"] for file in files)
+    runtime = getattr(profile, "runtime", "python") if profile else "python"
+    framework = (
+        getattr(profile, "test_framework", "pytest") if profile else "pytest"
     )
-    parts.append("Return only the pytest test file for this task.")
+    saved_as = test_relpath or (
+        "tests/test_autopr.py"
+        if runtime == "python"
+        else "test_autopr.test.js"
+    )
+
+    if runtime == "node":
+        parts.append(
+            f"Note: This test file will be saved at {saved_as} "
+            "relative to the working project directory."
+        )
+        if repo_paths:
+            parts.append(
+                f"Exact files relative to the repository root: {repo_paths}."
+            )
+        parts.append(
+            "Import exported symbols using relative paths from the saved "
+            "test file location matching the module syntax (ESM or CJS) "
+            "already used in the repository."
+        )
+    else:
+        parts.append(
+            f"Note: This test file will be saved at {saved_as} and runs "
+            "from the project root (which is on sys.path)."
+        )
+        if repo_paths:
+            parts.append(
+                f"Exact files relative to the repository root: {repo_paths}."
+            )
+        parts.append(
+            "Prefer plain imports from the repository root using the exact "
+            "module name shown above (e.g. `from <module> import ...`). "
+            "If you build a file path for open() or importlib, resolve it "
+            "from the repository root accurately. "
+            "Use the exact filenames shown above without altering them."
+        )
+
+    footer = TEST_PROMPT_SPECS.get(framework, TEST_PROMPT_SPECS["pytest"])[1]
+    parts.append(footer)
     return "\n".join(parts)
 
 
@@ -250,9 +448,7 @@ def extract_diff(content, files=None):
             "Invalid diff: could not locate bare @@ hunk in target file."
         )
     if "@@ -" not in diff:
-        raise ValueError(
-            "Invalid diff: hunk header must be like " "@@ -1 +1 @@."
-        )
+        raise ValueError("Invalid diff: hunk header must be like @@ -1 +1 @@.")
     lines = diff.split("\n")
     in_hunk = False
     for number, line in enumerate(lines, start=1):
@@ -272,16 +468,12 @@ def extract_diff(content, files=None):
     return diff + "\n"
 
 
-def extract_test_code(content):
-    lines = content.strip().splitlines()
+def _strip_markdown_fences(content):
+    lines = (content or "").strip().splitlines()
     while lines and not lines[-1].strip():
         lines.pop()
     while lines and lines[-1].strip().startswith("```"):
         lines.pop()
-    test_line = next(
-        (idx for idx, line in enumerate(lines) if "def test_" in line),
-        None,
-    )
     open_idx = next(
         (
             idx
@@ -290,32 +482,63 @@ def extract_test_code(content):
         ),
         None,
     )
-    if open_idx is not None and (
-        test_line is None or open_idx < test_line
-    ):
-        start = open_idx + 1
+    if open_idx is not None:
         close_idx = next(
             (
                 idx
-                for idx in range(start, len(lines))
+                for idx in range(open_idx + 1, len(lines))
                 if lines[idx].strip().startswith("```")
             ),
             len(lines),
         )
-        lines = lines[start:close_idx]
-    elif open_idx is not None:
-        lines = lines[:open_idx]
-    code = "\n".join(lines).strip()
+        lines = lines[open_idx + 1 : close_idx]
+    return "\n".join(lines).strip()
+
+
+def extract_edits(content):
+    text = _strip_markdown_fences(content)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        text = text[start : end + 1]
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON from Groq: {exc}") from exc
+    edits = data.get("edits") if isinstance(data, dict) else None
+    if not isinstance(edits, list) or not edits:
+        raise ValueError("Groq JSON response missing non-empty 'edits' list.")
+    for item in edits:
+        if not isinstance(item, dict) or not item.get("path"):
+            raise ValueError("Each edit must be an object with 'path'.")
+        if not item.get("action"):
+            raise ValueError("Each edit must specify 'action'.")
+    return edits
+
+
+def extract_test_code(content, runtime="python"):
+    code = _strip_markdown_fences(content)
+    if runtime == "node":
+        has_test_fn = any(
+            token in code for token in ("test(", "it(", "describe(")
+        )
+        has_assert = "expect(" in code or "assert" in code
+        if not has_test_fn or not has_assert:
+            raise ValueError(
+                "No JS/TS test assertions found in Groq response."
+            )
+        return code + "\n"
+
     if "def test_" not in code:
         raise ValueError("No test found in Groq response.")
+    try:
+        ast.parse(code)
+    except SyntaxError as exc:
+        raise ValueError(f"Generated test has syntax error: {exc}") from exc
     return code + "\n"
 
 
 def ask_groq(task_text, files, model="openai/gpt-oss-120b"):
-    headers = {
-        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
-        "Content-Type": "application/json",
-    }
     payload = {
         "model": model,
         "messages": [
@@ -327,14 +550,7 @@ def ask_groq(task_text, files, model="openai/gpt-oss-120b"):
         ],
         "temperature": 0.2,
     }
-    response = requests.post(
-        GROQ_API_URL,
-        headers=headers,
-        json=payload,
-        timeout=120,
-    )
-    response.raise_for_status()
-    data = response.json()
+    data = _post_groq(payload)
     content = data["choices"][0]["message"]["content"]
     usage = data.get("usage", {})
     return {
@@ -345,35 +561,88 @@ def ask_groq(task_text, files, model="openai/gpt-oss-120b"):
     }
 
 
-def generate_tests(task_text, files, model="openai/gpt-oss-120b"):
-    headers = {
-        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
-        "Content-Type": "application/json",
-    }
+def request_code_edits(
+    task_text,
+    files,
+    repo_tree=None,
+    model="openai/gpt-oss-120b",
+    profile=None,
+):
     payload = {
         "model": model,
         "messages": [
-            {"role": "system", "content": TEST_SYSTEM_PROMPT},
+            {"role": "system", "content": build_edit_system_prompt(profile)},
             {
                 "role": "user",
-                "content": build_test_prompt(task_text, files),
+                "content": build_edit_prompt(
+                    task_text, files, repo_tree=repo_tree
+                ),
+            },
+        ],
+        "temperature": 0.2,
+        "response_format": {"type": "json_object"},
+    }
+    data = _post_groq(payload)
+    content = data["choices"][0]["message"]["content"]
+    usage = data.get("usage", {})
+    in_tok = usage.get("prompt_tokens", 0)
+    out_tok = usage.get("completion_tokens", 0)
+    try:
+        edits = extract_edits(content)
+    except ValueError as exc:
+        raise GroqResponseError(
+            str(exc), input_tokens=in_tok, output_tokens=out_tok
+        ) from exc
+    return {
+        "edits": edits,
+        "model": model,
+        "input_tokens": in_tok,
+        "output_tokens": out_tok,
+    }
+
+
+def generate_tests(
+    task_text,
+    files,
+    diff=None,
+    repo_tree=None,
+    model="openai/gpt-oss-120b",
+    profile=None,
+    test_relpath=None,
+):
+    runtime = getattr(profile, "runtime", "python") if profile else "python"
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": build_test_system_prompt(profile)},
+            {
+                "role": "user",
+                "content": build_test_prompt(
+                    task_text,
+                    files,
+                    diff=diff,
+                    repo_tree=repo_tree,
+                    profile=profile,
+                    test_relpath=test_relpath,
+                ),
             },
         ],
         "temperature": 0.2,
     }
-    response = requests.post(
-        GROQ_API_URL,
-        headers=headers,
-        json=payload,
-        timeout=120,
-    )
-    response.raise_for_status()
-    data = response.json()
+    data = _post_groq(payload)
     content = data["choices"][0]["message"]["content"]
     usage = data.get("usage", {})
+    in_tok = usage.get("prompt_tokens", 0)
+    out_tok = usage.get("completion_tokens", 0)
+    try:
+        test_code = extract_test_code(content, runtime=runtime)
+    except ValueError as exc:
+        raise GroqResponseError(
+            str(exc), input_tokens=in_tok, output_tokens=out_tok
+        ) from exc
     return {
-        "test_code": extract_test_code(content),
+        "test_code": test_code,
         "model": model,
-        "input_tokens": usage.get("prompt_tokens", 0),
-        "output_tokens": usage.get("completion_tokens", 0),
+        "input_tokens": in_tok,
+        "output_tokens": out_tok,
     }

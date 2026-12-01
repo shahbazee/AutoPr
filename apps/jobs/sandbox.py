@@ -1,42 +1,215 @@
+import shlex
 import subprocess
 from pathlib import Path
 
-IMAGE = "autopr-sandbox"
+from .profiles import RuntimeProfile, detect_profile
 
 
-def run_tests(repo_path, timeout=120):
-    host_path = str(Path(repo_path).resolve())
-    host_path = host_path.replace("\\", "/")
-    command = [
-        "docker",
-        "run",
-        "--rm",
-        "--cpus=1",
-        "--memory=512m",
-        "--network=none",
-        "-e",
-        "PYTHONPATH=/app",
-        "-v",
-        f"{host_path}:/app",
-        "-w",
-        "/app",
-        IMAGE,
-        "python",
-        "-m",
-        "pytest",
-        "-q",
-    ]
+def deps_volume_name(job_id: int | str) -> str:
+    return f"autopr-deps-job-{job_id}"
+
+
+def _base_docker_args(
+    host_path: str,
+    profile: RuntimeProfile,
+    *,
+    memory: str,
+    network: str | None,
+    volume_name: str | None = None,
+    cache_volume: str = "",
+    extra_env: dict[str, str] | None = None,
+) -> list[str]:
+    cmd = ["docker", "run", "--rm", "--cpus=1", f"--memory={memory}"]
+    if network:
+        cmd.append(f"--network={network}")
+
+    merged_env = {**profile.env, **(extra_env or {})}
+    for key, value in merged_env.items():
+        cmd.extend(["-e", f"{key}={value}"])
+
+    workdir = "/app" if profile.subdir == "." else f"/app/{profile.subdir}"
+    cmd.extend(["-v", f"{host_path}:/app", "-w", workdir])
+    if volume_name and profile.deps_mount:
+        cmd.extend(["-v", f"{volume_name}:{profile.deps_mount}"])
+    if cache_volume:
+        cmd.extend(["-v", cache_volume])
+    return cmd
+
+
+def setup_environment(
+    repo_path,
+    profile: RuntimeProfile,
+    volume_name: str,
+    timeout: int = 300,
+):
+    if not profile.install_cmd:
+        return {
+            "installed": True,
+            "skipped": True,
+            "returncode": 0,
+            "output": "No install step required.",
+        }
+
+    host_path = str(Path(repo_path).resolve()).replace("\\", "/")
+    install_env = (
+        {"PIP_DEFAULT_TIMEOUT": "60"} if profile.runtime == "python" else None
+    )
+    cmd = _base_docker_args(
+        host_path,
+        profile,
+        memory="1536m",
+        network="bridge",
+        volume_name=volume_name,
+        cache_volume=profile.cache_volume,
+        extra_env=install_env,
+    )
+    cmd.append(profile.image)
+
+    if profile.runtime == "python":
+        venv = "/opt/deps/venv"
+        joined = shlex.join(profile.install_cmd)
+        script = (
+            f"if [ ! -x {venv}/bin/python ]; then "
+            f"python -m venv --system-site-packages {venv}; fi && "
+            f"export PATH={venv}/bin:$PATH && exec {joined}"
+        )
+        cmd.extend(["sh", "-c", script])
+    else:
+        cmd.extend(profile.install_cmd)
+
     try:
         result = subprocess.run(
-            command,
+            cmd,
             capture_output=True,
             text=True,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        return {"passed": False, "output": "Test timed out."}
+        return {
+            "installed": False,
+            "skipped": False,
+            "returncode": -1,
+            "output": "Dependency installation timed out.",
+        }
+
+    output = (result.stdout + result.stderr)[-4000:]
+    return {
+        "installed": result.returncode == 0,
+        "skipped": False,
+        "returncode": result.returncode,
+        "output": output,
+    }
+
+
+def cleanup_environment(volume_name: str) -> None:
+    subprocess.run(
+        ["docker", "volume", "rm", "-f", volume_name],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def _run_docker_tests(
+    host_path: str,
+    profile: RuntimeProfile,
+    timeout: int,
+    target: str | None = None,
+    volume_name: str | None = None,
+):
+    extra_env = None
+    if volume_name and profile.runtime == "python":
+        venv = "/opt/deps/venv"
+        extra_env = {
+            "VIRTUAL_ENV": venv,
+            "PATH": f"{venv}/bin:/usr/local/bin:/usr/bin:/bin",
+        }
+
+    command = _base_docker_args(
+        host_path,
+        profile,
+        memory=profile.memory,
+        network="none",
+        volume_name=volume_name,
+        extra_env=extra_env,
+    )
+    command.extend([profile.image, *profile.test_cmd])
+    if target and profile.target_supported:
+        command.append(target)
+
+    return subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def run_tests(
+    repo_path,
+    timeout=None,
+    test_target=None,
+    profile=None,
+    volume_name=None,
+):
+    profile = profile or detect_profile(repo_path)
+    effective_timeout = timeout or profile.timeout
+    host_path = str(Path(repo_path).resolve()).replace("\\", "/")
+
+    try:
+        result = _run_docker_tests(
+            host_path,
+            profile,
+            effective_timeout,
+            volume_name=volume_name,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "passed": False,
+            "returncode": -1,
+            "output": "Test timed out.",
+            "profile": profile.name,
+        }
+
     output = result.stdout + result.stderr
+    if (
+        profile.target_supported
+        and result.returncode == 2
+        and "ModuleNotFoundError" in output
+        and test_target
+    ):
+        try:
+            targeted = _run_docker_tests(
+                host_path,
+                profile,
+                effective_timeout,
+                target=test_target,
+                volume_name=volume_name,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "passed": False,
+                "returncode": -1,
+                "output": "Test timed out.",
+                "profile": profile.name,
+            }
+        note = (
+            "[sandbox] Full repo tests require external packages; "
+            f"ran {test_target}:\n"
+        )
+        output = note + targeted.stdout + targeted.stderr
+        result = targeted
+
+    if (
+        profile.runtime == "python"
+        and result.returncode == 5
+        and not output.strip()
+    ):
+        output = "No tests collected (pytest exit code 5)."
+
     return {
         "passed": result.returncode == 0,
+        "returncode": result.returncode,
         "output": output[-4000:],
+        "profile": profile.name,
     }

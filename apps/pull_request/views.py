@@ -72,6 +72,8 @@ class GitHubWebhookView(APIView):
             )
         except PullRequest.DoesNotExist:
             return Response({"received": True})
+        if not pr.repository.is_active:
+            return Response({"received": True})
         if pr.state != PullRequest.State.OPEN:
             return Response({"received": True})
         comment_id = comment.get("id")

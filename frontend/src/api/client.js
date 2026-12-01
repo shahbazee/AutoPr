@@ -172,6 +172,13 @@ export function syncRepos() {
   return apiFetch('repos/sync/', { method: 'POST' });
 }
 
+export function toggleRepoActive(repoId, isActive) {
+  return apiFetch(`repos/${repoId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_active: Boolean(isActive) }),
+  });
+}
+
 export function fetchRepoIssues(repoId) {
   return apiFetch(`repos/${repoId}/issues/`);
 }
@@ -236,6 +243,26 @@ export function fetchBillingUsage(fromDate = '', toDate = '') {
   return apiFetch(`billing/usage/${qs ? `?${qs}` : ''}`);
 }
 
+export function fetchAnalytics(filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.period) params.set('period', filters.period);
+  if (filters.repo) params.set('repo', String(filters.repo));
+  if (filters.trigger && filters.trigger !== 'all') {
+    params.set('trigger', filters.trigger);
+  }
+  const qs = params.toString();
+  return apiFetch(`analytics/${qs ? `?${qs}` : ''}`);
+}
+
 export function fetchHealth() {
   return apiFetch('health/', { auth: false });
+}
+
+export function askAssistant(question, history = []) {
+  return apiFetch('assistant/ask/', {
+    method: 'POST',
+    body: JSON.stringify({ question, history }),
+  });
 }

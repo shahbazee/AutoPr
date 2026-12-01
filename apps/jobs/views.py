@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from django.db.models import DecimalField, OuterRef, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
@@ -7,20 +9,45 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.services.github import GitHubError
+from apps.billing.models import UsageRecord
 from apps.repo.models import Repository
 from apps.repo.services import fetch_issue
 
-from .models import Job
+from .analytics import build_user_analytics
+from .models import Job, LLMCall
 from .permissions import IsJobOwner
 from .serializers import JobEventSerializer, JobSerializer
 from .tasks import process_job
+
+
+def _with_cost_annotations(queryset):
+    llm_cost_sq = Subquery(
+        LLMCall.objects.filter(job_id=OuterRef("pk"))
+        .values("job_id")
+        .annotate(s=Sum("cost"))
+        .values("s")[:1],
+        output_field=DecimalField(max_digits=12, decimal_places=6),
+    )
+    usage_cost_sq = Subquery(
+        UsageRecord.objects.filter(job_id=OuterRef("pk"))
+        .values("job_id")
+        .annotate(s=Sum("amount_charged"))
+        .values("s")[:1],
+        output_field=DecimalField(max_digits=12, decimal_places=6),
+    )
+    return queryset.select_related("pull_request").annotate(
+        llm_cost_sum=Coalesce(llm_cost_sq, Decimal("0")),
+        usage_cost_sum=Coalesce(usage_cost_sq, Decimal("0")),
+    )
 
 
 class JobListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        jobs = Job.objects.filter(user=request.user).order_by("-created_at")
+        jobs = _with_cost_annotations(
+            Job.objects.filter(user=request.user)
+        ).order_by("-created_at")
         data = JobSerializer(jobs, many=True).data
         return Response(data)
 
@@ -34,6 +61,16 @@ class JobListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         repo = get_object_or_404(Repository, id=repo_id, owner=request.user)
+        if not repo.is_active:
+            return Response(
+                {
+                    "detail": (
+                        f"Repository '{repo.full_name}' is turned OFF. "
+                        "Switch it ON before dispatching jobs."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if not task_text and issue_number is not None:
             try:
                 issue = fetch_issue(request.user, repo, issue_number)
@@ -85,7 +122,9 @@ class JobDetailView(generics.RetrieveAPIView):
     lookup_url_kwarg = "job_id"
 
     def get_queryset(self):
-        return Job.objects.filter(user=self.request.user)
+        return _with_cost_annotations(
+            Job.objects.filter(user=self.request.user)
+        )
 
 
 class JobEventView(generics.ListAPIView):
@@ -170,3 +209,11 @@ class JobStreamView(APIView):
             events = events.filter(id__gt=after_id)
         data = JobEventSerializer(events, many=True).data
         return Response({"status": job.status, "events": data})
+
+
+class AnalyticsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        payload = build_user_analytics(request.user, request.query_params)
+        return Response(payload)

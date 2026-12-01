@@ -1,7 +1,5 @@
 const defaultBaseUrl =
-  typeof window !== 'undefined' &&
-  window.location.protocol.startsWith('http') &&
-  window.location.port !== '5173'
+  typeof window !== 'undefined' && window.location.protocol.startsWith('http')
     ? `${window.location.origin}/api/`
     : 'http://localhost:8000/api/';
 
