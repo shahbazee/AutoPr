@@ -9,6 +9,22 @@ def deps_volume_name(job_id: int | str) -> str:
     return f"autopr-deps-job-{job_id}"
 
 
+def job_container_name(job_id: int | str) -> str:
+    return f"autopr-run-{job_id}"
+
+
+def stop_job_containers(job_id: int | str) -> None:
+    try:
+        subprocess.run(
+            ["docker", "rm", "-f", job_container_name(job_id)],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+
 def _base_docker_args(
     host_path: str,
     profile: RuntimeProfile,
@@ -20,6 +36,7 @@ def _base_docker_args(
     extra_env: dict[str, str] | None = None,
     drop_caps: bool = False,
     pids_limit: int = 128,
+    container_name: str | None = None,
 ) -> list[str]:
     cmd = [
         "docker",
@@ -30,6 +47,8 @@ def _base_docker_args(
         f"--pids-limit={pids_limit}",
         "--security-opt=no-new-privileges",
     ]
+    if container_name:
+        cmd.extend(["--name", container_name])
     if drop_caps:
         cmd.append("--cap-drop=ALL")
     if network:
@@ -53,6 +72,7 @@ def setup_environment(
     profile: RuntimeProfile,
     volume_name: str,
     timeout: int = 300,
+    job_id: int | str | None = None,
 ):
     if not profile.install_cmd:
         return {
@@ -66,6 +86,7 @@ def setup_environment(
     install_env = (
         {"PIP_DEFAULT_TIMEOUT": "60"} if profile.runtime == "python" else None
     )
+    cname = job_container_name(job_id) if job_id is not None else None
     cmd = _base_docker_args(
         host_path,
         profile,
@@ -76,6 +97,7 @@ def setup_environment(
         extra_env=install_env,
         drop_caps=False,
         pids_limit=256,
+        container_name=cname,
     )
     cmd.append(profile.image)
 
@@ -140,6 +162,7 @@ def _run_docker_tests(
     timeout: int,
     target: str | None = None,
     volume_name: str | None = None,
+    job_id: int | str | None = None,
 ):
     extra_env = None
     if volume_name and profile.runtime == "python":
@@ -149,6 +172,7 @@ def _run_docker_tests(
             "PATH": f"{venv}/bin:/usr/local/bin:/usr/bin:/bin",
         }
 
+    cname = job_container_name(job_id) if job_id is not None else None
     command = _base_docker_args(
         host_path,
         profile,
@@ -158,6 +182,7 @@ def _run_docker_tests(
         extra_env=extra_env,
         drop_caps=True,
         pids_limit=128,
+        container_name=cname,
     )
     command.extend([profile.image, *profile.test_cmd])
     if target and profile.target_supported:
@@ -177,6 +202,7 @@ def run_tests(
     test_target=None,
     profile=None,
     volume_name=None,
+    job_id=None,
 ):
     profile = profile or detect_profile(repo_path)
     effective_timeout = timeout or profile.timeout
@@ -188,6 +214,7 @@ def run_tests(
             profile,
             effective_timeout,
             volume_name=volume_name,
+            job_id=job_id,
         )
     except subprocess.TimeoutExpired:
         return {
@@ -221,6 +248,7 @@ def run_tests(
                 effective_timeout,
                 target=test_target,
                 volume_name=volume_name,
+                job_id=job_id,
             )
         except subprocess.TimeoutExpired:
             return {

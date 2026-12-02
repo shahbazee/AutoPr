@@ -7,6 +7,7 @@ from apps.jobs.models import Job, JobEvent
 from .models import PullRequest
 
 SYNC_TIMEOUT = 5
+AUTOPR_COMMENT_MARKER = "<!-- autopr-bot -->"
 
 
 def _summarize_diff_files(diff_text):
@@ -59,6 +60,9 @@ def post_pr_comment(pull_request, body):
     token = _get_user_token(pull_request.repository.owner)
     if not token or not (body or "").strip():
         return False
+    tagged_body = body
+    if AUTOPR_COMMENT_MARKER not in tagged_body:
+        tagged_body = f"{tagged_body}\n\n{AUTOPR_COMMENT_MARKER}"
     url = (
         f"https://api.github.com/repos/"
         f"{pull_request.repository.full_name}"
@@ -70,7 +74,7 @@ def post_pr_comment(pull_request, body):
     }
     try:
         response = requests.post(
-            url, headers=headers, json={"body": body}, timeout=TIMEOUT
+            url, headers=headers, json={"body": tagged_body}, timeout=TIMEOUT
         )
         return response.status_code in (200, 201)
     except requests.RequestException:

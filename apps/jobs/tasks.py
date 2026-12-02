@@ -1,6 +1,8 @@
 import json
+import shutil
 import time
 from decimal import Decimal
+from pathlib import Path
 
 from celery import shared_task
 from django.conf import settings
@@ -32,6 +34,7 @@ from .sandbox import (
     deps_volume_name,
     run_tests,
     setup_environment,
+    stop_job_containers,
 )
 from .services import checkout_branch, clone_repo, get_head_sha, push_changes
 
@@ -198,10 +201,44 @@ def _finish_failed(job, message):
     _notify_followup_failure(job, message)
 
 
+def _prune_old_workspaces(workspaces_dir: Path, keep_latest: int = 15):
+    if not workspaces_dir.is_dir():
+        return
+    dirs = [
+        d
+        for d in workspaces_dir.iterdir()
+        if d.is_dir() and d.name.startswith("job_")
+    ]
+    if len(dirs) <= keep_latest:
+        return
+    active_ids = set(
+        Job.objects.filter(
+            status__in=(
+                Job.Status.QUEUED,
+                Job.Status.CLONING,
+                Job.Status.ANALYZING,
+                Job.Status.CODING,
+                Job.Status.TESTING,
+                Job.Status.RETRYING,
+                Job.Status.PUSHING,
+            )
+        ).values_list("id", flat=True)
+    )
+    dirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    for old_dir in dirs[keep_latest:]:
+        try:
+            jid = int(old_dir.name.split("_", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if jid not in active_ids:
+            shutil.rmtree(old_dir, ignore_errors=True)
+
+
 @shared_task
 def process_job(job_id):
     job = Job.objects.get(id=job_id)
-    repo_path = settings.BASE_DIR / "workspaces" / f"job_{job.id}"
+    workspaces_dir = settings.BASE_DIR / "workspaces"
+    repo_path = workspaces_dir / f"job_{job.id}"
     volume_name = None
     try:
         if _is_cancelled(job):
@@ -236,7 +273,9 @@ def process_job(job_id):
         )
         if profile.install_cmd:
             volume_name = deps_volume_name(job.id)
-            setup_result = setup_environment(repo_path, profile, volume_name)
+            setup_result = setup_environment(
+                repo_path, profile, volume_name, job_id=job.id
+            )
             if not setup_result["installed"]:
                 _finish_failed(
                     job,
@@ -466,6 +505,7 @@ def process_job(job_id):
                 test_target=test_target,
                 profile=profile,
                 volume_name=volume_name,
+                job_id=job.id,
             )
             if test_result["passed"]:
                 if _is_cancelled(job):
@@ -556,5 +596,7 @@ def process_job(job_id):
         _finish_failed(job, str(exc))
         return job_id
     finally:
+        stop_job_containers(job.id)
         if volume_name:
             cleanup_environment(volume_name)
+        _prune_old_workspaces(workspaces_dir)

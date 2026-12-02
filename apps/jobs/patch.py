@@ -36,7 +36,10 @@ def reset_repo(repo_path):
 
 
 def _resolve_safe_path(repo_path, raw_path):
-    cleaned = (raw_path or "").strip().replace("\\", "/").lstrip("./")
+    cleaned = (raw_path or "").strip().replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    cleaned = cleaned.lstrip("/")
     if not cleaned:
         raise ValueError("Edit path cannot be empty.")
     root = Path(repo_path).resolve()

@@ -3,21 +3,63 @@ from decimal import Decimal
 from django.db.models import DecimalField, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.services.github import GitHubError
-from apps.billing.models import UsageRecord
+from apps.billing.models import CreditBalance, UsageRecord
 from apps.repo.models import Repository
 from apps.repo.services import fetch_issue
 
 from .analytics import build_user_analytics
 from .models import Job, LLMCall
 from .permissions import IsJobOwner
+from .sandbox import stop_job_containers
 from .serializers import JobEventSerializer, JobSerializer
 from .tasks import process_job
+
+ACTIVE_STATUSES = [
+    Job.Status.QUEUED,
+    Job.Status.CLONING,
+    Job.Status.ANALYZING,
+    Job.Status.CODING,
+    Job.Status.TESTING,
+    Job.Status.RETRYING,
+    Job.Status.PUSHING,
+]
+
+
+def _check_billing_limits(user):
+    balance_obj = (
+        CreditBalance.objects.select_related("plan").filter(user=user).first()
+    )
+    if balance_obj is None:
+        return None
+    if balance_obj.balance <= 0:
+        return Response(
+            {"detail": "Insufficient credit balance."},
+            status=status.HTTP_402_PAYMENT_REQUIRED,
+        )
+    active_count = Job.objects.filter(
+        user=user, status__in=ACTIVE_STATUSES
+    ).count()
+    if active_count >= balance_obj.plan.max_concurrent_jobs:
+        return Response(
+            {"detail": "Concurrent job limit reached for your plan."},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    today_count = Job.objects.filter(
+        user=user, created_at__date=timezone.localdate()
+    ).count()
+    if today_count >= balance_obj.plan.max_jobs_per_day:
+        return Response(
+            {"detail": "Daily job limit reached for your plan."},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    return None
 
 
 def _with_cost_annotations(queryset):
@@ -85,20 +127,16 @@ class JobListCreateView(APIView):
                 {"detail": "task_text or issue_number is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        active = [
-            Job.Status.QUEUED,
-            Job.Status.CLONING,
-            Job.Status.ANALYZING,
-            Job.Status.CODING,
-            Job.Status.TESTING,
-            Job.Status.RETRYING,
-            Job.Status.PUSHING,
-        ]
-        if Job.objects.filter(repository=repo, status__in=active).exists():
+        if Job.objects.filter(
+            repository=repo, status__in=ACTIVE_STATUSES
+        ).exists():
             return Response(
                 {"detail": "A job is already running for this repository."},
                 status=status.HTTP_409_CONFLICT,
             )
+        limit_response = _check_billing_limits(request.user)
+        if limit_response is not None:
+            return limit_response
         data = {
             "user": request.user,
             "repository": repo,
@@ -191,6 +229,7 @@ class JobCancelView(APIView):
             )
         job.status = Job.Status.CANCELLED
         job.save(update_fields=["status"])
+        stop_job_containers(job.id)
         return Response(JobSerializer(job).data)
 
 

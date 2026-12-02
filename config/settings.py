@@ -10,13 +10,19 @@ env = environ.Env()
 environ.Env.read_env(BASE_DIR / ".env")
 
 
-SECRET_KEY = (
-    "django-insecure-+si-7&6*$zh@4x4*vh8x^==t5^&khq)ax0uzlts=+0(-z^wg^a"
+SECRET_KEY = config(
+    "SECRET_KEY",
+    default=(
+        "django-insecure-+si-7&6*$zh@4x4*vh8x^==t5^&khq)" "ax0uzlts=+0(-z^wg^a"
+    ),
 )
 
-DEBUG = True
+DEBUG = config("DEBUG", default=True, cast=bool)
 
-ALLOWED_HOSTS = ["127.0.0.1", "localhost", ".ngrok-free.dev"]
+ALLOWED_HOSTS = env.list(
+    "ALLOWED_HOSTS",
+    default=["127.0.0.1", "localhost", ".ngrok-free.dev"],
+)
 
 
 INSTALLED_APPS = [
