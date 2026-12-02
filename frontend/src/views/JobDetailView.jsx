@@ -635,12 +635,10 @@ export default function JobDetailView() {
                   colorClass = 'text-emerald-300 font-semibold';
                 } else if (item.level === 'error' || item.step === 'failed') {
                   colorClass = 'text-red-400';
-                } else if (
-                  item.step === 'testing' ||
-                  item.step === 'coding' ||
-                  item.step === 'retrying'
-                ) {
+                } else if (item.level === 'warning' || item.step === 'retrying') {
                   colorClass = 'text-amber-300';
+                } else if (item.step === 'testing' || item.step === 'coding') {
+                  colorClass = 'text-amber-200';
                 } else if (item.step === 'cloning' || item.step === 'pushing') {
                   colorClass = 'text-sky-300';
                 } else if (item.step === 'analyzing') {
@@ -648,7 +646,10 @@ export default function JobDetailView() {
                 }
 
                 return (
-                  <div key={item.id} className={colorClass}>
+                  <div
+                    key={item.id}
+                    className={`${colorClass} whitespace-pre-wrap break-words`}
+                  >
                     {item.text}
                   </div>
                 );

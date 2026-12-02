@@ -13,7 +13,7 @@ export default function PullRequestsView() {
   const {
     pullRequests,
     repositories,
-    loadPullRequests,
+    syncPullRequests,
     openPullRequestDetail,
     openDiffsExplorer,
     isAuthenticated,
@@ -47,7 +47,7 @@ export default function PullRequestsView() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await loadPullRequests();
+    await syncPullRequests();
     setRefreshing(false);
   };
 

@@ -62,7 +62,8 @@ TEST_PROMPT_SPECS = {
         "You are an expert Python developer. "
         "Write a pytest test file that checks the expected "
         "behaviour described in the task. "
-        "Use ONLY the Python standard library. "
+        "Use pytest and existing project libraries (or the Python "
+        "standard library when no external packages are needed). "
         "Return ONLY the Python test code. "
         "No explanations, no markdown fences, no extra text. "
         "Test the behaviour the task asks for, "
@@ -71,9 +72,11 @@ TEST_PROMPT_SPECS = {
     ),
     "django": (
         "You are an expert Python and Django developer. "
-        "Write a Django test file using django.test.TestCase or "
-        "unittest.TestCase that checks the expected behaviour "
-        "described in the task. "
+        "Write a Django test file using django.test.TestCase, "
+        "rest_framework.test.APITestCase, or unittest.TestCase "
+        "that checks the expected behaviour described in the task. "
+        "Only reference models, views, URLs, and fields that exist "
+        "in the repository or diff. "
         "Return ONLY the Python test code. "
         "No explanations, no markdown fences, no extra text. "
         "Test the behaviour the task asks for, "
@@ -85,6 +88,9 @@ TEST_PROMPT_SPECS = {
         "Write a Vitest test file using describe, it/test, and expect "
         "from 'vitest' that checks the expected behaviour described in "
         "the task. "
+        "Only import packages present in package.json (if testing "
+        "library/jsdom are not installed, test exported JS/JSX logic "
+        "directly without DOM rendering). "
         "Return ONLY the JS/TS test code. "
         "No explanations, no markdown fences, no extra text. "
         "Test the behaviour the task asks for, "
@@ -95,6 +101,7 @@ TEST_PROMPT_SPECS = {
         "You are an expert JavaScript/TypeScript developer. "
         "Write a Jest test file using describe, test/it, and expect "
         "that checks the expected behaviour described in the task. "
+        "Only import packages present in package.json. "
         "Return ONLY the JS/TS test code. "
         "No explanations, no markdown fences, no extra text. "
         "Test the behaviour the task asks for, "
@@ -154,14 +161,41 @@ class GroqResponseError(ValueError):
         self.output_tokens = output_tokens
 
 
+def _llm_endpoint_and_key():
+    url = getattr(settings, "LLM_API_URL", "") or GROQ_API_URL
+    grok_key = getattr(settings, "GROK_API_KEY", "")
+    if grok_key and "x.ai" in url:
+        return url, grok_key
+    return url, settings.GROQ_API_KEY
+
+
+def _extract_http_error_detail(response):
+    try:
+        body = response.json()
+        err = body.get("error") if isinstance(body, dict) else None
+        if isinstance(err, dict):
+            code = err.get("code") or ""
+            msg = err.get("message") or ""
+            failed_gen = err.get("failed_generation") or ""
+            parts = [p for p in (code, msg) if p]
+            if failed_gen:
+                parts.append(f"failed_generation={failed_gen[:240]}")
+            if parts:
+                return " - ".join(parts)
+        return json.dumps(body)[:400]
+    except ValueError:
+        return (response.text or "").strip()[:400]
+
+
 def _post_groq(payload, retries=3):
+    url, api_key = _llm_endpoint_and_key()
     headers = {
-        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
     for attempt in range(retries + 1):
         response = requests.post(
-            GROQ_API_URL,
+            url,
             headers=headers,
             json=payload,
             timeout=120,
@@ -177,7 +211,10 @@ def _post_groq(payload, retries=3):
                 wait = float(2 ** (attempt + 1))
             time.sleep(wait)
             continue
-        response.raise_for_status()
+        if not response.ok:
+            detail = _extract_http_error_detail(response)
+            msg = f"{response.status_code} Error for {url}: {detail}"
+            raise requests.HTTPError(msg, response=response)
         return response.json()
 
 
@@ -495,16 +532,29 @@ def _strip_markdown_fences(content):
     return "\n".join(lines).strip()
 
 
+def _decode_first_edits_object(text):
+    decoder = json.JSONDecoder()
+    idx = 0
+    last_exc = None
+    while True:
+        start = text.find("{", idx)
+        if start == -1:
+            break
+        try:
+            obj, _ = decoder.raw_decode(text, start)
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError as exc:
+            last_exc = exc
+        idx = start + 1
+    if last_exc is not None:
+        raise ValueError(f"Invalid JSON from Groq: {last_exc}") from last_exc
+    raise ValueError("Invalid JSON from Groq: no JSON object found.")
+
+
 def extract_edits(content):
     text = _strip_markdown_fences(content)
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end > start:
-        text = text[start : end + 1]
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Invalid JSON from Groq: {exc}") from exc
+    data = _decode_first_edits_object(text)
     edits = data.get("edits") if isinstance(data, dict) else None
     if not isinstance(edits, list) or not edits:
         raise ValueError("Groq JSON response missing non-empty 'edits' list.")
@@ -582,7 +632,16 @@ def request_code_edits(
         "temperature": 0.2,
         "response_format": {"type": "json_object"},
     }
-    data = _post_groq(payload)
+    try:
+        data = _post_groq(payload)
+    except requests.HTTPError as exc:
+        resp = getattr(exc, "response", None)
+        if resp is not None and resp.status_code == 400:
+            fallback_payload = dict(payload)
+            fallback_payload.pop("response_format", None)
+            data = _post_groq(fallback_payload)
+        else:
+            raise
     content = data["choices"][0]["message"]["content"]
     usage = data.get("usage", {})
     in_tok = usage.get("prompt_tokens", 0)

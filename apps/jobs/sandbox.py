@@ -18,8 +18,20 @@ def _base_docker_args(
     volume_name: str | None = None,
     cache_volume: str = "",
     extra_env: dict[str, str] | None = None,
+    drop_caps: bool = False,
+    pids_limit: int = 128,
 ) -> list[str]:
-    cmd = ["docker", "run", "--rm", "--cpus=1", f"--memory={memory}"]
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--cpus=1",
+        f"--memory={memory}",
+        f"--pids-limit={pids_limit}",
+        "--security-opt=no-new-privileges",
+    ]
+    if drop_caps:
+        cmd.append("--cap-drop=ALL")
     if network:
         cmd.append(f"--network={network}")
 
@@ -62,6 +74,8 @@ def setup_environment(
         volume_name=volume_name,
         cache_volume=profile.cache_volume,
         extra_env=install_env,
+        drop_caps=False,
+        pids_limit=256,
     )
     cmd.append(profile.image)
 
@@ -91,6 +105,13 @@ def setup_environment(
             "returncode": -1,
             "output": "Dependency installation timed out.",
         }
+    except OSError as exc:
+        return {
+            "installed": False,
+            "skipped": False,
+            "returncode": -1,
+            "output": f"Docker could not start dependency setup: {exc}",
+        }
 
     output = (result.stdout + result.stderr)[-4000:]
     return {
@@ -102,12 +123,15 @@ def setup_environment(
 
 
 def cleanup_environment(volume_name: str) -> None:
-    subprocess.run(
-        ["docker", "volume", "rm", "-f", volume_name],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    try:
+        subprocess.run(
+            ["docker", "volume", "rm", "-f", volume_name],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except OSError:
+        pass
 
 
 def _run_docker_tests(
@@ -132,6 +156,8 @@ def _run_docker_tests(
         network="none",
         volume_name=volume_name,
         extra_env=extra_env,
+        drop_caps=True,
+        pids_limit=128,
     )
     command.extend([profile.image, *profile.test_cmd])
     if target and profile.target_supported:
@@ -170,14 +196,24 @@ def run_tests(
             "output": "Test timed out.",
             "profile": profile.name,
         }
+    except OSError as exc:
+        return {
+            "passed": False,
+            "returncode": -1,
+            "output": f"Docker could not run tests: {exc}",
+            "profile": profile.name,
+        }
 
     output = result.stdout + result.stderr
-    if (
+    should_retry_target = (
         profile.target_supported
-        and result.returncode == 2
-        and "ModuleNotFoundError" in output
         and test_target
-    ):
+        and (
+            (result.returncode == 2 and "ModuleNotFoundError" in output)
+            or result.returncode == 5
+        )
+    )
+    if should_retry_target:
         try:
             targeted = _run_docker_tests(
                 host_path,
@@ -193,10 +229,14 @@ def run_tests(
                 "output": "Test timed out.",
                 "profile": profile.name,
             }
-        note = (
-            "[sandbox] Full repo tests require external packages; "
-            f"ran {test_target}:\n"
-        )
+        except OSError as exc:
+            return {
+                "passed": False,
+                "returncode": -1,
+                "output": f"Docker could not run tests: {exc}",
+                "profile": profile.name,
+            }
+        note = f"[sandbox] Ran targeted test {test_target}:\n"
         output = note + targeted.stdout + targeted.stderr
         result = targeted
 

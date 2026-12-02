@@ -9,6 +9,7 @@ from apps.accounts.services.github import TIMEOUT, GitHubError
 from .models import Repository
 
 REPOS_URL = "https://api.github.com/user/repos"
+WEBHOOK_EVENTS = ["issue_comment", "pull_request"]
 
 
 def sync_repositories(user):
@@ -118,7 +119,7 @@ def create_repo_webhook(user, repository, payload_url):
     payload = {
         "name": "web",
         "active": True,
-        "events": ["issue_comment"],
+        "events": WEBHOOK_EVENTS,
         "config": {
             "url": payload_url,
             "content_type": "json",
@@ -173,6 +174,17 @@ def find_webhook(user, repository, payload_url):
         raise GitHubError("GitHub request failed.")
     for hook in response.json():
         if hook.get("config", {}).get("url") == payload_url:
+            existing_events = set(hook.get("events") or [])
+            if not set(WEBHOOK_EVENTS).issubset(existing_events):
+                try:
+                    requests.patch(
+                        f"{url}/{hook['id']}",
+                        headers=headers,
+                        json={"events": WEBHOOK_EVENTS},
+                        timeout=TIMEOUT,
+                    )
+                except requests.RequestException:
+                    pass
             return hook["id"]
     return None
 

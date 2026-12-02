@@ -27,6 +27,7 @@ import {
   saveAuthSession,
   setAuthExpiredHandler,
   streamJob,
+  syncPullRequests as apiSyncPullRequests,
   syncRepos as apiSyncRepos,
   toggleRepoActive as apiToggleRepoActive,
 } from '../api/client';
@@ -541,6 +542,22 @@ export function AppProvider({ children }) {
     }
   }, []);
 
+  const syncPullRequests = useCallback(async () => {
+    if (!getAccessToken()) return [];
+    try {
+      const data = await apiSyncPullRequests();
+      const list = Array.isArray(data?.pull_requests) ? data.pull_requests : [];
+      setPullRequests(list);
+      if (data?.updated > 0) {
+        await loadJobs();
+      }
+      return list;
+    } catch (err) {
+      addToast(err.message || 'Failed to sync pull requests.', 'warning');
+      return [];
+    }
+  }, [addToast, loadJobs]);
+
   const loadBillingBalance = useCallback(async () => {
     if (!getAccessToken()) return null;
     setBillingBalanceLoading(true);
@@ -964,8 +981,8 @@ export function AppProvider({ children }) {
 
   const refreshJobDetail = useCallback(async () => {
     if (!activeJobId) return;
-    await loadJobDetails(activeJobId);
     await loadPullRequests();
+    await loadJobDetails(activeJobId);
   }, [activeJobId, loadJobDetails, loadPullRequests]);
 
   const loadSelectedPrComments = useCallback(
@@ -1007,6 +1024,11 @@ export function AppProvider({ children }) {
         ]);
         setSelectedPullRequest(prData);
         setSelectedPrComments(Array.isArray(commentsData) ? commentsData : []);
+        if (prData?.id) {
+          setPullRequests((prev) =>
+            prev.map((item) => (item.id === prData.id ? prData : item))
+          );
+        }
         if (prData?.job) {
           loadJobDiff(prData.job);
         }
@@ -1113,6 +1135,7 @@ export function AppProvider({ children }) {
     loadJobs,
     pullRequests,
     loadPullRequests,
+    syncPullRequests,
     selectedPrId,
     selectedPullRequest,
     selectedPrLoading,

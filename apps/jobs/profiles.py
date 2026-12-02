@@ -1,6 +1,7 @@
 import json
 import re
 import shlex
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,10 +26,29 @@ NODE_ENV = {
     "CI": "true",
     "NODE_ENV": "test",
     "FORCE_COLOR": "0",
+    "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0",
 }
 DJANGO_SETTINGS_RE = re.compile(
     r"""DJANGO_SETTINGS_MODULE["']\s*,\s*["']([^"']+)["']"""
 )
+ENV_CALL_RE = re.compile(
+    r"""env(?:\.(str|bool|int|float|list|url|db))?\(\s*["']([A-Z0-9_]+)["']([^)]*)\)"""
+)
+OS_ENVIRON_RE = re.compile(r"""os\.environ\[\s*["']([A-Z0-9_]+)["']\s*\]""")
+PYTHON_DEP_FILES = (
+    "requirements.txt",
+    "requirements-dev.txt",
+    "requirements-test.txt",
+    "requirements/dev.txt",
+    "requirements/test.txt",
+    "requirements/local.txt",
+    "requirements/base.txt",
+    "requirements/prod.txt",
+    "pyproject.toml",
+    "setup.py",
+)
+MONOREPO_PYTHON_DIRS = ("backend", "server", "api", "app")
+MONOREPO_NODE_DIRS = ("frontend", "web", "client")
 
 
 @dataclass(frozen=True)
@@ -47,20 +67,21 @@ class RuntimeProfile:
     subdir: str = "."
     test_framework: str = "pytest"
     generate_tests_supported: bool = True
+    test_ext: str = ""
 
 
 def temp_test_relpath(profile: RuntimeProfile, job_id: int | str) -> str:
     if profile.runtime == "node":
-        return f"test_autopr_job_{job_id}.test.js"
+        ext = profile.test_ext or ".test.js"
+        return f"test_autopr_job_{job_id}{ext}"
     if profile.test_framework == "django":
         return f"test_autopr_job_{job_id}.py"
     return f"tests/test_autopr_job_{job_id}.py"
 
 
 def _read_python_deps(root: Path) -> str:
-    candidates = ("requirements.txt", "requirements-dev.txt", "pyproject.toml")
     chunks = []
-    for filename in candidates:
+    for filename in PYTHON_DEP_FILES:
         file_path = root / filename
         if file_path.is_file():
             chunks.append(
@@ -80,6 +101,25 @@ def _read_package_json(root: Path) -> dict | None:
         return None
 
 
+def _default_env_placeholder(key: str, kind: str = "") -> str:
+    upper = key.upper()
+    if kind == "bool":
+        return "False"
+    if kind == "int":
+        return "1"
+    if kind == "float":
+        return "1.0"
+    if kind == "list":
+        return "localhost,127.0.0.1"
+    if any(tok in upper for tok in ("REDIS", "CELERY", "CACHE")) and (
+        "URL" in upper or kind == "url"
+    ):
+        return "redis://localhost:6379/0"
+    if "URL" in upper or kind == "url":
+        return "https://example.com"
+    return "autopr-test-value"
+
+
 def _load_example_env(root: Path) -> dict[str, str]:
     loaded: dict[str, str] = {}
     for name in (".env.example", ".env.sample", ".env.template"):
@@ -95,9 +135,37 @@ def _load_example_env(root: Path) -> dict[str, str]:
             key = key.strip().removeprefix("export ").strip()
             val = val.strip().strip('"').strip("'")
             if key and key not in loaded:
-                loaded[key] = val or "autopr-test-value"
+                loaded[key] = val or _default_env_placeholder(key)
         break
     return loaded
+
+
+def _scan_settings_env(root: Path) -> dict[str, str]:
+    """Infer safe defaults for required env vars in settings files."""
+    inferred: dict[str, str] = {}
+    patterns = (
+        "settings.py",
+        "settings/*.py",
+        "*/settings.py",
+        "*/settings/*.py",
+    )
+    seen_paths = []
+    for pat in patterns:
+        seen_paths.extend(root.glob(pat))
+    for path in seen_paths[:8]:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for match in ENV_CALL_RE.finditer(text):
+            kind, key, tail = match.groups()
+            if "default=" in tail or key in ("DATABASE_URL", "SECRET_KEY"):
+                continue
+            inferred.setdefault(key, _default_env_placeholder(key, kind or ""))
+        for match in OS_ENVIRON_RE.finditer(text):
+            key = match.group(1)
+            if key not in ("DATABASE_URL", "SECRET_KEY"):
+                inferred.setdefault(key, _default_env_placeholder(key))
+    return inferred
 
 
 def _detect_django_settings_module(root: Path) -> str | None:
@@ -131,6 +199,13 @@ def _node_install_cmd(root: Path, pm: str) -> tuple[str, ...]:
     return ("npm", "install", "--no-package-lock")
 
 
+def _node_test_ext(root: Path, name: str, deps: dict) -> str:
+    has_ts = "typescript" in deps or (root / "tsconfig.json").is_file()
+    if name == "react":
+        return ".test.tsx" if has_ts else ".test.jsx"
+    return ".test.ts" if has_ts else ".test.js"
+
+
 def _build_node_profile(
     root: Path, pkg: dict, subdir: str = "."
 ) -> RuntimeProfile:
@@ -150,21 +225,29 @@ def _build_node_profile(
     else:
         name = "node"
 
+    raw_test_script = str(scripts.get("test") or "").strip()
+    has_valid_test = bool(
+        raw_test_script and "no test specified" not in raw_test_script.lower()
+    )
     test_framework = "node"
     generate_tests_supported = False
     if "vitest" in deps:
         test_cmd = ("npx", "--no-install", "vitest", "run")
         test_framework = "vitest"
         generate_tests_supported = True
-    elif "@angular/core" in deps and "test" in scripts:
+    elif "@angular/core" in deps and has_valid_test:
         test_cmd = (pm, "run", "test", "--", "--watch=false")
         test_framework = "jest"
-    elif ("jest" in deps or "react-scripts" in deps) and "test" in scripts:
+    elif ("jest" in deps or "react-scripts" in deps) and has_valid_test:
         test_cmd = (pm, "test", "--", "--watchAll=false")
         test_framework = "jest"
         generate_tests_supported = True
-    else:
+    elif has_valid_test:
         test_cmd = (pm, "test")
+        generate_tests_supported = "node --test" in raw_test_script
+    else:
+        test_cmd = ("node", "--test")
+        generate_tests_supported = name == "node"
 
     deps_mount = (
         "/app/node_modules" if subdir == "." else f"/app/{subdir}/node_modules"
@@ -183,13 +266,67 @@ def _build_node_profile(
         subdir=subdir,
         test_framework=test_framework,
         generate_tests_supported=generate_tests_supported,
+        test_ext=_node_test_ext(root, name, deps),
     )
 
 
+def _pyproject_install_cmd(pyproject_path: Path) -> tuple[str, ...]:
+    try:
+        data = tomllib.loads(
+            pyproject_path.read_text(encoding="utf-8", errors="ignore")
+        )
+    except (OSError, tomllib.TOMLDecodeError):
+        return ()
+    if "build-system" not in data and "project" not in data:
+        return ()
+    optional = (data.get("project") or {}).get("optional-dependencies") or {}
+    extras = [k for k in ("dev", "test", "tests") if k in optional]
+    if extras:
+        return ("pip", "install", "-e", f".[{','.join(extras)}]")
+    return ("pip", "install", "-e", ".")
+
+
 def _python_install_cmd(root: Path) -> tuple[str, ...]:
+    req_args: list[str] = []
     if (root / "requirements.txt").is_file():
-        return ("pip", "install", "-r", "requirements.txt")
-    if (root / "pyproject.toml").is_file():
+        req_args.extend(["-r", "requirements.txt"])
+        for extra in ("requirements-dev.txt", "requirements-test.txt"):
+            if (root / extra).is_file():
+                req_args.extend(["-r", extra])
+        return ("pip", "install", *req_args)
+
+    nested_order = (
+        "requirements/dev.txt",
+        "requirements/test.txt",
+        "requirements/local.txt",
+        "requirements/base.txt",
+        "requirements/prod.txt",
+    )
+    for rel in nested_order:
+        candidate = root / rel
+        if candidate.is_file():
+            req_args.extend(["-r", rel])
+            text = candidate.read_text(encoding="utf-8", errors="ignore")
+            base_file = root / "requirements/base.txt"
+            if (
+                rel != "requirements/base.txt"
+                and base_file.is_file()
+                and "base.txt" not in text
+            ):
+                req_args.extend(["-r", "requirements/base.txt"])
+            return ("pip", "install", *req_args)
+
+    for extra in ("requirements-dev.txt", "requirements-test.txt"):
+        if (root / extra).is_file():
+            return ("pip", "install", "-r", extra)
+
+    pyproject = root / "pyproject.toml"
+    if pyproject.is_file():
+        cmd = _pyproject_install_cmd(pyproject)
+        if cmd:
+            return cmd
+
+    if (root / "setup.py").is_file():
         return ("pip", "install", "-e", ".")
     return ()
 
@@ -211,7 +348,9 @@ def _build_python_profile(root: Path, subdir: str = ".") -> RuntimeProfile:
             if uses_pytest
             else ("python", "manage.py", "test", "--noinput")
         )
+        settings_env = _scan_settings_env(root)
         django_env = {
+            **settings_env,
             **example_env,
             "SECRET_KEY": example_env.get(
                 "SECRET_KEY", "autopr-sandbox-secret-key"
@@ -235,6 +374,7 @@ def _build_python_profile(root: Path, subdir: str = ".") -> RuntimeProfile:
             env=django_env,
             memory="1g",
             timeout=180,
+            target_supported=uses_pytest,
             deps_mount="/opt/deps",
             cache_volume="autopr-pip-cache:/root/.cache/pip",
             subdir=subdir,
@@ -244,6 +384,7 @@ def _build_python_profile(root: Path, subdir: str = ".") -> RuntimeProfile:
 
     if "fastapi" in deps_text:
         fastapi_env = {
+            **_scan_settings_env(root),
             **example_env,
             **PYTHON_ENV,
             "PYTHONPATH": container_dir,
@@ -257,6 +398,7 @@ def _build_python_profile(root: Path, subdir: str = ".") -> RuntimeProfile:
             env=fastapi_env,
             memory="512m",
             timeout=120,
+            target_supported=True,
             deps_mount="/opt/deps",
             cache_volume="autopr-pip-cache:/root/.cache/pip",
             subdir=subdir,
@@ -362,13 +504,43 @@ def _apply_config_overrides(
         generate_tests_supported=(
             False if test_override else profile.generate_tests_supported
         ),
+        test_ext=profile.test_ext,
     )
+
+
+def _has_python_markers(work_root: Path) -> bool:
+    markers = (
+        "manage.py",
+        "requirements.txt",
+        "requirements/base.txt",
+        "requirements/dev.txt",
+        "pyproject.toml",
+        "setup.py",
+    )
+    return any((work_root / name).is_file() for name in markers)
+
+
+def _auto_detect_subdir(root: Path) -> str:
+    if _has_python_markers(root) or (root / "package.json").is_file():
+        return "."
+    for sub in MONOREPO_PYTHON_DIRS:
+        candidate = root / sub
+        if candidate.is_dir() and _has_python_markers(candidate):
+            return sub
+    for sub in MONOREPO_NODE_DIRS:
+        candidate = root / sub
+        if candidate.is_dir() and (candidate / "package.json").is_file():
+            return sub
+    return "."
 
 
 def detect_profile(repo_path: str | Path) -> RuntimeProfile:
     root = Path(repo_path).resolve()
     config = _read_autopr_config(root)
-    subdir = _resolve_safe_subdir(root, config.get("subdir"))
+    if config.get("subdir"):
+        subdir = _resolve_safe_subdir(root, config.get("subdir"))
+    else:
+        subdir = _auto_detect_subdir(root)
     work_root = root if subdir == "." else (root / subdir)
 
     forced_runtime = str(config.get("runtime") or "").strip().lower()
@@ -379,11 +551,7 @@ def detect_profile(repo_path: str | Path) -> RuntimeProfile:
     elif forced_runtime == "python":
         base = _build_python_profile(work_root, subdir=subdir)
     else:
-        has_python_markers = any(
-            (work_root / name).is_file()
-            for name in ("manage.py", "requirements.txt", "pyproject.toml")
-        )
-        if pkg is not None and not has_python_markers:
+        if pkg is not None and not _has_python_markers(work_root):
             base = _build_node_profile(work_root, pkg, subdir=subdir)
         else:
             base = _build_python_profile(work_root, subdir=subdir)

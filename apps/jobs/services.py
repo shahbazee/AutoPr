@@ -41,12 +41,55 @@ def clone_repo(job):
         token = _get_token(job)
         url = url.replace("https://", f"https://{token}@")
     _run_git(["git", "clone", url, str(path)], token=token)
+    head_check = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        capture_output=True,
+        text=True,
+        cwd=str(path),
+        timeout=30,
+    )
+    if head_check.returncode != 0:
+        raise RuntimeError(
+            "Repository has no commits yet. "
+            "Push at least one initial commit before running AutoPR."
+        )
     return path
 
 
 def checkout_branch(job, branch):
     path = settings.BASE_DIR / "workspaces" / f"job_{job.id}"
-    _run_git(["git", "checkout", branch], cwd=path)
+    repo = job.repository
+    token = None
+    url = repo.clone_url
+    if repo.is_private:
+        token = _get_token(job)
+        url = url.replace("https://", f"https://{token}@")
+    fetch_res = subprocess.run(
+        ["git", "fetch", url, branch],
+        capture_output=True,
+        text=True,
+        cwd=str(path),
+        timeout=120,
+    )
+    if fetch_res.returncode == 0:
+        _run_git(
+            ["git", "checkout", "-B", branch, "FETCH_HEAD"],
+            cwd=path,
+            token=token,
+        )
+    else:
+        _run_git(["git", "checkout", branch], cwd=path)
+
+
+def get_head_sha(repo_path):
+    res = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+        cwd=str(repo_path),
+        timeout=30,
+    )
+    return res.stdout.strip() if res.returncode == 0 else ""
 
 
 def _cleanup_temp_artifacts(repo_path, job_id):
@@ -54,6 +97,9 @@ def _cleanup_temp_artifacts(repo_path, job_id):
         for cache_dir in repo_path.rglob(cache_name):
             if cache_dir.is_dir() and ".git" not in cache_dir.parts:
                 shutil.rmtree(cache_dir, ignore_errors=True)
+    for egg_dir in repo_path.rglob("*.egg-info"):
+        if egg_dir.is_dir() and ".git" not in egg_dir.parts:
+            shutil.rmtree(egg_dir, ignore_errors=True)
     for env_dir_name in ("node_modules", ".venv"):
         for env_dir in repo_path.rglob(env_dir_name):
             if (
@@ -85,6 +131,9 @@ def push_changes(job):
     job.branch_name = branch
     job.save(update_fields=["branch_name"])
     _cleanup_temp_artifacts(path, job.id)
+    status_res = _run_git(["git", "status", "--porcelain"], cwd=path)
+    if not status_res.stdout.strip():
+        raise RuntimeError("No code changes were produced to commit.")
     token = _get_token(job)
     url = repo.clone_url.replace("https://", f"https://{token}@")
     commit_msg = job.task_text.strip() or f"AutoPR job #{job.id}"
@@ -103,6 +152,15 @@ def push_changes(job):
         ],
         ["git", "push", url, branch],
     ]
-    for command in commands:
+    for command in commands[:-1]:
         _run_git(command, cwd=path, token=token)
+    try:
+        _run_git(commands[-1], cwd=path, token=token)
+    except RuntimeError:
+        if job.parent_job is None:
+            raise
+        _run_git(
+            ["git", "pull", "--rebase", url, branch], cwd=path, token=token
+        )
+        _run_git(commands[-1], cwd=path, token=token)
     return branch

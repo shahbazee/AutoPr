@@ -21,7 +21,7 @@ class RepoSyncView(APIView):
             count = sync_repositories(request.user)
         except GitHubError as exc:
             return Response(
-                {"deatil": str(exc)},
+                {"detail": str(exc)},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
         return Response(

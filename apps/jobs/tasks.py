@@ -4,10 +4,19 @@ from decimal import Decimal
 
 from celery import shared_task
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
+from django.db.models import F
+from django.db.models.functions import Greatest
 from django.utils import timezone
 
+from apps.billing.models import CreditBalance, UsageRecord
 from apps.pull_request.models import PRComment
-from apps.pull_request.services import create_pull_request
+from apps.pull_request.services import (
+    create_pull_request,
+    format_pr_update_comment,
+    post_pr_comment,
+)
 
 from .groq_client import (
     GroqResponseError,
@@ -24,14 +33,79 @@ from .sandbox import (
     run_tests,
     setup_environment,
 )
-from .services import checkout_branch, clone_repo, push_changes
+from .services import checkout_branch, clone_repo, get_head_sha, push_changes
 
 MODEL = "openai/gpt-oss-120b"
 INPUT_PRICE = Decimal("0.15")
 OUTPUT_PRICE = Decimal("0.60")
+FAILURE_KEYWORDS = (
+    "modulenotfounderror",
+    "importerror",
+    "improperlyconfigured",
+    "syntaxerror",
+    "assertionerror",
+    "attributeerror",
+    "typeerror",
+    "valueerror",
+    "keyerror",
+    "nameerror",
+    "operationalerror",
+    "failed ",
+    "error:",
+    "fail ",
+    "cannot find module",
+    "missing script",
+    "not ok ",
+    "docker ",
+    "timed out",
+)
+
+
+def _summarize_failure(output: str, max_chars: int = 1200) -> str:
+    """Extract concise failure lines from test or setup output."""
+    text = (output or "").strip()
+    if not text:
+        return "Tests failed with no output."
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
+    picked: list[str] = []
+    for idx, line in enumerate(lines):
+        low = line.lower()
+        if any(kw in low for kw in FAILURE_KEYWORDS) or line.startswith("E "):
+            start = max(0, idx - 1)
+            for item in lines[start : idx + 2]:
+                if item not in picked:
+                    picked.append(item)
+    if picked:
+        summary = "\n".join(picked)
+        if len(summary) <= max_chars:
+            return summary
+    tail = "\n".join(lines[-20:])
+    if len(tail) <= max_chars:
+        return tail
+    return "..." + tail[-(max_chars - 3) :]
+
+
+def _record_billing_usage(job):
+    total_cost = _total_cost(job)
+    if total_cost <= 0:
+        return
+    with transaction.atomic():
+        if UsageRecord.objects.filter(job=job).exists():
+            return
+        UsageRecord.objects.create(
+            user=job.user,
+            job=job,
+            llm_cost=total_cost,
+            amount_charged=total_cost,
+        )
+        CreditBalance.objects.filter(user=job.user).update(
+            balance=Greatest(F("balance") - total_cost, Decimal("0"))
+        )
 
 
 def _set_status(job, status, message, level=JobEvent.Level.INFO):
+    if status != Job.Status.CANCELLED and _is_cancelled(job):
+        return False
     job.status = status
     job.save(update_fields=["status"])
     JobEvent.objects.create(
@@ -40,6 +114,7 @@ def _set_status(job, status, message, level=JobEvent.Level.INFO):
         step=status,
         message=message,
     )
+    return True
 
 
 def _call_cost(input_tokens, output_tokens):
@@ -78,6 +153,7 @@ def _is_cancelled(job):
 
 
 def _finish_cancelled(job):
+    _record_billing_usage(job)
     job.finished_at = timezone.now()
     job.save(update_fields=["finished_at"])
     JobEvent.objects.create(
@@ -88,17 +164,38 @@ def _finish_cancelled(job):
     )
 
 
+def _notify_followup_failure(job, message):
+    if job.parent_job is None:
+        return
+    job.triggering_comments.filter(status=PRComment.Status.PROCESSING).update(
+        status=PRComment.Status.IGNORED
+    )
+    try:
+        pr = job.parent_job.pull_request
+    except ObjectDoesNotExist:
+        return
+    summary = _summarize_failure(message, max_chars=600)
+    post_pr_comment(
+        pr,
+        f"AutoPR could not complete update job #{job.id}:\n\n"
+        f"```\n{summary}\n```",
+    )
+
+
 def _finish_failed(job, message):
+    _record_billing_usage(job)
     job.status = Job.Status.FAILED
     job.error_message = message
     job.finished_at = timezone.now()
     job.save(update_fields=["status", "error_message", "finished_at"])
+    event_msg = message if len(message) <= 2000 else message[:1997] + "..."
     JobEvent.objects.create(
         job=job,
         level=JobEvent.Level.ERROR,
         step=Job.Status.FAILED,
-        message=message[:500],
+        message=event_msg,
     )
+    _notify_followup_failure(job, message)
 
 
 @shared_task
@@ -229,22 +326,36 @@ def process_job(job_id):
                     latency,
                     False,
                 )
-                error_feedback = str(exc)
+                detail = str(exc)
+                error_feedback = detail
+                if last_test_failure:
+                    error_feedback = (
+                        f"{error_feedback}\n\n"
+                        f"Earlier test failure:\n{last_test_failure}"
+                    )
                 _set_status(
                     job,
                     Job.Status.RETRYING,
-                    f"Attempt {attempt} failed: {str(exc)[:180]}",
+                    f"Attempt {attempt} failed (LLM response):\n"
+                    f"{detail[:600]}",
                     level=JobEvent.Level.WARNING,
                 )
                 continue
             except Exception as exc:
                 latency = int((time.monotonic() - started) * 1000)
                 _record_llm_call(job, attempt, MODEL, 0, 0, latency, False)
-                error_feedback = str(exc)
+                detail = str(exc)
+                error_feedback = detail
+                if last_test_failure:
+                    error_feedback = (
+                        f"{error_feedback}\n\n"
+                        f"Earlier test failure:\n{last_test_failure}"
+                    )
                 _set_status(
                     job,
                     Job.Status.RETRYING,
-                    f"Attempt {attempt} failed: {str(exc)[:180]}",
+                    f"Attempt {attempt} failed (LLM/API error):\n"
+                    f"{detail[:600]}",
                     level=JobEvent.Level.WARNING,
                 )
                 continue
@@ -263,7 +374,8 @@ def process_job(job_id):
                 _set_status(
                     job,
                     Job.Status.RETRYING,
-                    f"Attempt {attempt} failed: {str(exc)[:180]}",
+                    f"Attempt {attempt} failed (patch error):\n"
+                    f"{str(exc)[:600]}",
                     level=JobEvent.Level.WARNING,
                 )
                 continue
@@ -376,19 +488,28 @@ def process_job(job_id):
                     message="Changes pushed",
                 )
                 if job.parent_job is not None:
-                    pr_number = job.parent_job.pull_request.github_pr_number
+                    parent_pr = job.parent_job.pull_request
+                    pr_number = parent_pr.github_pr_number
+                    commit_sha = get_head_sha(repo_path)
                     for comment in job.triggering_comments.all():
                         comment.status = PRComment.Status.PROCESSED
                         comment.save()
+                    post_pr_comment(
+                        parent_pr,
+                        format_pr_update_comment(job, commit_sha=commit_sha),
+                    )
+                    _record_billing_usage(job)
                     job.finished_at = timezone.now()
                     job.save(update_fields=["finished_at"])
+                    sha_note = f" ({commit_sha})" if commit_sha else ""
                     _set_status(
                         job,
                         Job.Status.PR_OPENED,
-                        f"Pull request #{pr_number} updated",
+                        f"Pull request #{pr_number} updated{sha_note}",
                     )
                     return job_id
                 pull_request = create_pull_request(job)
+                _record_billing_usage(job)
                 job.finished_at = timezone.now()
                 job.save(update_fields=["finished_at"])
                 _set_status(
@@ -402,17 +523,30 @@ def process_job(job_id):
             output = test_result["output"]
             last_test_failure = output
             error_feedback = f"Tests failed:\n{output}"
-            if f"test_autopr_job_{job.id}" in output and (
+            test_token = f"test_autopr_job_{job.id}"
+            broken_generated_test = test_token in output and (
                 test_result.get("returncode") == 2
-                or "SyntaxError" in output
-                or "Cannot find module" in output
-            ):
+                or any(
+                    err in output
+                    for err in (
+                        "SyntaxError",
+                        "ImportError",
+                        "ModuleNotFoundError",
+                        "Cannot find module",
+                        "NameError",
+                        "AttributeError",
+                    )
+                )
+            )
+            if broken_generated_test:
                 generated_test_path = None
                 generated_test_code = None
+            failure_summary = _summarize_failure(output)
             _set_status(
                 job,
                 Job.Status.RETRYING,
-                f"Attempt {attempt} failed: tests failed",
+                f"Attempt {attempt} failed (tests failed):\n"
+                f"{failure_summary}",
                 level=JobEvent.Level.WARNING,
             )
 

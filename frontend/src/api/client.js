@@ -223,6 +223,10 @@ export function fetchPullRequests() {
   return apiFetch('pull-requests/');
 }
 
+export function syncPullRequests() {
+  return apiFetch('pull-requests/sync/', { method: 'POST' });
+}
+
 export function fetchPullRequest(prId) {
   return apiFetch(`pull-requests/${prId}/`);
 }
