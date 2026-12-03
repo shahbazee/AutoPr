@@ -19,11 +19,13 @@ def _run_git(command, cwd=None, token=None):
         command,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=str(cwd) if cwd else None,
         timeout=120,
     )
     if result.returncode != 0:
-        err = result.stderr
+        err = result.stderr or ""
         if token:
             err = err.replace(token, "***")
         raise RuntimeError(err)
@@ -45,6 +47,8 @@ def clone_repo(job):
         ["git", "rev-parse", "--verify", "HEAD"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=str(path),
         timeout=30,
     )
@@ -68,6 +72,8 @@ def checkout_branch(job, branch):
         ["git", "fetch", url, branch],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=str(path),
         timeout=120,
     )
@@ -86,10 +92,12 @@ def get_head_sha(repo_path):
         ["git", "rev-parse", "--short", "HEAD"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=str(repo_path),
         timeout=30,
     )
-    return res.stdout.strip() if res.returncode == 0 else ""
+    return (res.stdout or "").strip() if res.returncode == 0 else ""
 
 
 def _cleanup_temp_artifacts(repo_path, job_id):
@@ -132,7 +140,7 @@ def push_changes(job):
     job.save(update_fields=["branch_name"])
     _cleanup_temp_artifacts(path, job.id)
     status_res = _run_git(["git", "status", "--porcelain"], cwd=path)
-    if not status_res.stdout.strip():
+    if not (status_res.stdout or "").strip():
         raise RuntimeError("No code changes were produced to commit.")
     token = _get_token(job)
     url = repo.clone_url.replace("https://", f"https://{token}@")

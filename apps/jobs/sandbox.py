@@ -5,6 +5,10 @@ from pathlib import Path
 from .profiles import RuntimeProfile, detect_profile
 
 
+def _combine_output(result) -> str:
+    return f"{result.stdout or ''}{result.stderr or ''}"
+
+
 def deps_volume_name(job_id: int | str) -> str:
     return f"autopr-deps-job-{job_id}"
 
@@ -84,7 +88,12 @@ def setup_environment(
 
     host_path = str(Path(repo_path).resolve()).replace("\\", "/")
     install_env = (
-        {"PIP_DEFAULT_TIMEOUT": "60"} if profile.runtime == "python" else None
+        {
+            "PIP_DEFAULT_TIMEOUT": "60",
+            "PIP_PROGRESS_BAR": "off",
+        }
+        if profile.runtime == "python"
+        else None
     )
     cname = job_container_name(job_id) if job_id is not None else None
     cmd = _base_docker_args(
@@ -118,6 +127,8 @@ def setup_environment(
             cmd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
@@ -135,7 +146,7 @@ def setup_environment(
             "output": f"Docker could not start dependency setup: {exc}",
         }
 
-    output = (result.stdout + result.stderr)[-4000:]
+    output = _combine_output(result)[-4000:]
     return {
         "installed": result.returncode == 0,
         "skipped": False,
@@ -192,6 +203,8 @@ def _run_docker_tests(
         command,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
     )
 
@@ -231,7 +244,7 @@ def run_tests(
             "profile": profile.name,
         }
 
-    output = result.stdout + result.stderr
+    output = _combine_output(result)
     should_retry_target = (
         profile.target_supported
         and test_target
@@ -265,7 +278,7 @@ def run_tests(
                 "profile": profile.name,
             }
         note = f"[sandbox] Ran targeted test {test_target}:\n"
-        output = note + targeted.stdout + targeted.stderr
+        output = note + _combine_output(targeted)
         result = targeted
 
     if (

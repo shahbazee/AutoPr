@@ -1,5 +1,7 @@
 import json
+import os
 import shutil
+import stat
 import time
 from decimal import Decimal
 from pathlib import Path
@@ -201,6 +203,14 @@ def _finish_failed(job, message):
     _notify_followup_failure(job, message)
 
 
+def _remove_readonly(func, path, _exc):
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
+        pass
+
+
 def _prune_old_workspaces(workspaces_dir: Path, keep_latest: int = 15):
     if not workspaces_dir.is_dir():
         return
@@ -231,7 +241,7 @@ def _prune_old_workspaces(workspaces_dir: Path, keep_latest: int = 15):
         except (IndexError, ValueError):
             continue
         if jid not in active_ids:
-            shutil.rmtree(old_dir, ignore_errors=True)
+            shutil.rmtree(old_dir, onexc=_remove_readonly)
 
 
 @shared_task

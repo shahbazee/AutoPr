@@ -8,11 +8,13 @@ def apply_patch(repo_path, diff):
         input=diff,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=str(repo_path),
         timeout=60,
     )
     if result.returncode != 0:
-        raise RuntimeError(result.stderr)
+        raise RuntimeError(result.stderr or "")
     return True
 
 
@@ -27,11 +29,13 @@ def reset_repo(repo_path):
             command,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             cwd=str(repo_path),
             timeout=60,
         )
         if result.returncode != 0:
-            raise RuntimeError(result.stderr)
+            raise RuntimeError(result.stderr or "")
     return True
 
 
@@ -101,21 +105,25 @@ def generate_git_diff(repo_path, paths):
             ["git", "add", "-N", "--", *existing],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             cwd=str(repo_path),
             timeout=60,
         )
         if add_res.returncode != 0:
-            raise RuntimeError(add_res.stderr)
+            raise RuntimeError(add_res.stderr or "")
     diff_res = subprocess.run(
         ["git", "diff", "--", *unique_paths],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=str(repo_path),
         timeout=60,
     )
     if diff_res.returncode != 0:
-        raise RuntimeError(diff_res.stderr)
-    return diff_res.stdout
+        raise RuntimeError(diff_res.stderr or "")
+    return diff_res.stdout or ""
 
 
 def apply_edits(repo_path, edits, truncated_paths=None):
