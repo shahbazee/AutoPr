@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ACTIVE_JOB_STATUSES, useApp } from '../context/AppContext';
 import DiffViewer from '../components/DiffViewer';
+import { formatCleanFailureMessage } from '../utils/errorSummary';
 
 function getAttemptOutcome(att, activeJob, activeJobEvents, attempts) {
   const num = Number(att.attempt_number);
@@ -631,12 +632,12 @@ export default function JobDetailView() {
             ) : (
               getFilteredLogs().map((item) => {
                 let colorClass = 'text-[#D1D5DB]';
-                if (item.step === 'pr_opened' || item.text.includes('passed')) {
-                  colorClass = 'text-emerald-300 font-semibold';
-                } else if (item.level === 'error' || item.step === 'failed') {
+                if (item.level === 'error' || item.step === 'failed') {
                   colorClass = 'text-red-400';
                 } else if (item.level === 'warning' || item.step === 'retrying') {
                   colorClass = 'text-amber-300';
+                } else if (item.step === 'pr_opened' || item.text.includes('passed')) {
+                  colorClass = 'text-emerald-300 font-semibold';
                 } else if (item.step === 'testing' || item.step === 'coding') {
                   colorClass = 'text-amber-200';
                 } else if (item.step === 'cloning' || item.step === 'pushing') {
@@ -656,8 +657,13 @@ export default function JobDetailView() {
               })
             )}
             {activeJob.errorMessage && (
-              <div className="mt-3 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200 whitespace-pre-wrap">
-                {activeJob.errorMessage}
+              <div className="mt-3 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-200 space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-red-300">
+                  Failure Reason
+                </div>
+                <div className="whitespace-pre-wrap break-words leading-relaxed">
+                  {formatCleanFailureMessage(activeJob.errorMessage)}
+                </div>
               </div>
             )}
           </div>

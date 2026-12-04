@@ -222,10 +222,11 @@ export default function NewJobView() {
               <textarea
                 id="new-job-desc"
                 rows="5"
+                data-lenis-prevent
                 value={taskDesc}
                 onChange={(e) => setTaskDesc(e.target.value)}
                 placeholder="Optional details, specific files to modify, or test expectations..."
-                className="forge-field w-full px-3 py-2.5 rounded-xl text-sm placeholder-[#6B7280] leading-relaxed"
+                className="forge-field w-full px-3 py-2.5 rounded-xl text-sm placeholder-[#6B7280] leading-relaxed overscroll-contain resize-y"
               ></textarea>
             </div>
 

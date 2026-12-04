@@ -30,6 +30,17 @@ export default function CustomTaskModal() {
     }
   }, [isCustomTaskModalOpen, repositories, selectedRepo]);
 
+  useEffect(() => {
+    if (!isCustomTaskModalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsCustomTaskModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCustomTaskModalOpen, setIsCustomTaskModalOpen]);
+
   if (!isCustomTaskModalOpen) return null;
 
   const handleSubmit = (e) => {
@@ -66,9 +77,18 @@ export default function CustomTaskModal() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="custom-task-modal-title"
-      className="fixed inset-0 z-50 bg-[#16191C]/45 backdrop-blur-xs flex items-center justify-center p-4"
+      data-lenis-prevent
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          setIsCustomTaskModalOpen(false);
+        }
+      }}
+      className="fixed inset-0 z-50 bg-[#16191C]/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
     >
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-[#E5E7EB] forge-elevated-shadow space-y-5">
+      <div
+        data-lenis-prevent
+        className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto overscroll-contain p-6 border border-[#E5E7EB] forge-elevated-shadow space-y-5"
+      >
         <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-4">
           <div>
             <h3
@@ -144,11 +164,12 @@ export default function CustomTaskModal() {
             </label>
             <textarea
               id="custom-task-desc"
-              rows="4"
+              rows="5"
+              data-lenis-prevent
               value={taskDesc}
               onChange={(e) => setTaskDesc(e.target.value)}
               placeholder="Describe which file to touch, expected test assertion, and acceptance criteria..."
-              className="forge-field w-full px-3 py-2.5 rounded-lg text-sm placeholder-[#6B7280] leading-relaxed"
+              className="forge-field w-full px-3 py-2.5 rounded-lg text-sm placeholder-[#6B7280] leading-relaxed overscroll-contain resize-y min-h-[120px] max-h-[280px]"
             ></textarea>
           </div>
 

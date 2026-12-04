@@ -89,12 +89,12 @@ export default function Navbar() {
     }`;
 
   const landingNavLinkClass =
-    "relative px-3.5 py-2 rounded-full text-[14px] tracking-[-0.01em] font-medium text-[#1F2937] hover:text-[#004AC6] hover:bg-[#EEF0FF] active:scale-[0.98] transition-all duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004AC6] after:content-[''] after:absolute after:left-4 after:right-4 after:bottom-1 after:h-[2px] after:rounded-full after:bg-[#004AC6] after:scale-x-0 hover:after:scale-x-100 after:transition-transform after:duration-200 after:origin-center";
+    "relative px-2 py-1.5 text-[14px] tracking-[-0.01em] font-medium text-[#525A65] hover:text-[#16191C] active:scale-[0.98] transition-colors duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C89FC] rounded-md after:content-[''] after:absolute after:left-2 after:right-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[#2C89FC] after:scale-x-0 hover:after:scale-x-100 after:transition-transform after:duration-200 after:origin-center";
 
   if (isLanding) {
     return (
-      <header className="fixed top-3 inset-x-0 z-50 px-4 sm:px-6 lg:px-8 pointer-events-none">
-        <div className="pointer-events-auto max-w-6xl mx-auto h-14 px-2.5 pl-4 rounded-full bg-white border border-[#E5E7EB] shadow-[0_8px_28px_-12px_rgba(22,25,28,0.12)] flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-50 border-b border-[#E5E7EB]/85 bg-white/90 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Left: Brand Logo */}
           <div className="md:flex-1 flex items-center justify-start">
             <button
@@ -112,7 +112,7 @@ export default function Navbar() {
           {/* Center: Landing Navigation Links */}
           <nav
             aria-label="Homepage navigation"
-            className="hidden md:flex items-center justify-center gap-1.5"
+            className="hidden md:flex items-center justify-center gap-6 lg:gap-8"
           >
             <button
               type="button"
@@ -152,7 +152,7 @@ export default function Navbar() {
           </nav>
 
           {/* Right: Login (Guest) or Dashboard + User Icon (Logged-In) */}
-          <div className="md:flex-1 flex items-center justify-end gap-2 shrink-0">
+          <div className="md:flex-1 flex items-center justify-end gap-2.5 shrink-0">
             {isAuthenticated ? (
               <>
                 <button
@@ -176,7 +176,7 @@ export default function Navbar() {
                   onClick={() => handleNavClick('dashboard')}
                   title="Open Dashboard"
                   aria-label="Open Dashboard"
-                  className="inline-flex h-10 items-center gap-1.5 px-4 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex h-10 items-center gap-1.5 px-5 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <LayoutDashboard className="w-4 h-4 shrink-0" />
                   <span>Dashboard</span>
@@ -187,7 +187,7 @@ export default function Navbar() {
                 type="button"
                 onClick={loginWithGitHub}
                 title="Sign in with GitHub OAuth"
-                className="inline-flex h-10 items-center px-5 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex h-10 items-center px-6 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
                 Log in
               </button>
@@ -211,7 +211,7 @@ export default function Navbar() {
 
         {/* Landing Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="pointer-events-auto md:hidden max-w-6xl mx-auto mt-2 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 space-y-1 shadow-lg">
+          <div className="md:hidden border-t border-[#E5E7EB] bg-white px-4 py-3 space-y-1 shadow-lg">
             {[
               { id: 'hero', label: 'Home' },
               { id: 'workflow', label: 'Workflow' },

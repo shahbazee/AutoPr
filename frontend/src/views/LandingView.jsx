@@ -3,56 +3,30 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  CheckCircle2,
   Code2,
-  Container,
-  Cpu,
-  GitBranch,
+  Folder,
   GitPullRequest,
+  LayoutGrid,
   Pause,
   Play,
-  ShieldCheck,
-  Terminal,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useScrollReveal } from '../utils/scrollReveal';
 
-const HERO_NODES = [
-  {
-    id: 'issues',
-    icon: GitBranch,
-    label: 'GitHub Issues',
-    caption: 'Reads target issue thread, linked stack trace & branch state.',
-  },
-  {
-    id: 'ast',
-    icon: Cpu,
-    label: 'Grok AST Engine',
-    caption: 'Indexes repository AST symbols to retrieve only relevant files.',
-  },
-  {
-    id: 'docker',
-    icon: Container,
-    label: 'Docker Sandbox',
-    caption: 'Spins up an ephemeral Linux runner with strict memory & CPU caps.',
-  },
-  {
-    id: 'tests',
-    icon: Terminal,
-    label: 'Pytest / NPM',
-    caption: 'Executes test suites automatically and retries up to 3 attempts.',
-  },
-  {
-    id: 'pr',
-    icon: GitPullRequest,
-    label: 'Verified PR',
-    caption: 'Pushes a clean branch and opens a Pull Request only after tests pass.',
-  },
-  {
-    id: 'egress',
-    icon: ShieldCheck,
-    label: 'Zero Egress',
-    caption: 'Blocks external network access during test verification runs.',
-  },
+const HERO_MOCKUP_NAV = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, active: true },
+  { id: 'repos', label: 'Repositories (4)', icon: Folder, active: false },
+  { id: 'task', label: 'Create AI Task', icon: Zap, active: false },
+  { id: 'prs', label: 'Pull Requests', icon: GitPullRequest, active: false },
+];
+
+const HERO_INSPECTOR_ROWS = [
+  { label: 'Repository', value: 'acme/core-api', accent: false },
+  { label: 'Target Branch', value: 'main', accent: false },
+  { label: 'Sandbox Image', value: 'node:20-slim', accent: false },
+  { label: 'Checks', value: 'Lint, Typecheck, Jest passed', accent: true },
 ];
 
 const PIPELINE_STEPS = [
@@ -139,25 +113,9 @@ export default function LandingView() {
   const [billingCycle, setBillingCycle] = useState('monthly');
   const [selectedDemoStep, setSelectedDemoStep] = useState('ast');
   const [autoPlayDemo, setAutoPlayDemo] = useState(true);
-  const [activeNodeIdx, setActiveNodeIdx] = useState(0);
-  const [nodePaused, setNodePaused] = useState(false);
   const [activeSecurityKey, setActiveSecurityKey] = useState('network_egress');
 
   useScrollReveal(rootRef, 'landing');
-
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
-      nodePaused
-    ) {
-      return undefined;
-    }
-    const timer = setInterval(() => {
-      setActiveNodeIdx((prev) => (prev + 1) % HERO_NODES.length);
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [nodePaused]);
 
   useEffect(() => {
     if (
@@ -195,56 +153,83 @@ export default function LandingView() {
   };
 
   const latestPr = pullRequests[0] || null;
-  const activeHeroNode = HERO_NODES[activeNodeIdx] || HERO_NODES[0];
 
   return (
     <div ref={rootRef} className="page-view">
       {/* HERO SECTION WITH FORGE SKY-BLUE ATMOSPHERIC WASH */}
-      <section id="hero" className="forge-hero-wash pt-28 pb-14 sm:pt-32 sm:pb-16">
+      <section id="hero" className="forge-hero-wash pt-14 pb-16 sm:pt-20 sm:pb-24">
         <div
           aria-hidden="true"
           className="forge-hero-aura pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[780px] h-[340px] rounded-full bg-[radial-gradient(closest-side,rgba(44,137,252,0.18),transparent)] blur-2xl"
         />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto space-y-6">
-            {/* Forge Display Headline */}
+          <div className="text-center max-w-4xl mx-auto space-y-6">
+            {/* Editorial Hero Display Headline */}
             <h1
-              aria-label="Tell it what to fix It ships the PR."
-              className="font-sans text-4xl sm:text-5xl lg:text-[64px] font-bold text-[#16191C] tracking-[-0.025em] leading-[1.1]"
+              aria-label="Your autonomous PR engineer — without the backlog"
+              className="forge-hero-editorial text-[36px] sm:text-[52px] lg:text-[64px] font-semibold text-[#16191C] tracking-[-0.025em] leading-[1.12]"
             >
-              <span className="inline-flex flex-wrap justify-center gap-x-[0.26em]">
-                {['Tell', 'it', 'what', 'to', 'fix'].map((word, idx) => (
+              <span className="inline-flex flex-wrap items-center justify-center gap-x-[0.24em]">
+                {['Your', 'autonomous'].map((word, idx) => (
                   <span key={word} className="inline-block overflow-hidden pb-1">
                     <span
-                      className={`forge-hero-word ${
-                        word === 'fix' ? 'forge-hero-fix-underline' : ''
-                      }`}
+                      className="forge-hero-word"
                       style={{ '--word-index': idx }}
                     >
                       {word}
                     </span>
                   </span>
                 ))}
+                <span className="relative inline-block px-3 py-1">
+                  <span
+                    className="forge-hero-word"
+                    style={{ '--word-index': 2 }}
+                  >
+                    PR engineer
+                  </span>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 320 92"
+                    fill="none"
+                    className="pointer-events-none absolute -inset-x-2 -inset-y-1 w-[calc(100%+16px)] h-[calc(100%+8px)]"
+                    preserveAspectRatio="none"
+                  >
+                    <ellipse
+                      cx="160"
+                      cy="46"
+                      rx="150"
+                      ry="36"
+                      transform="rotate(-2 160 46)"
+                      stroke="#2C89FC"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeOpacity="0.88"
+                    />
+                  </svg>
+                </span>
               </span>
               <br />
-              <span className="inline-block overflow-hidden pb-2">
-                <span className="forge-hero-gradient-text inline-block">
-                  It ships the PR.
+              <span className="inline-block overflow-hidden pb-2 mt-1">
+                <span
+                  className="forge-hero-word text-[#16191C]"
+                  style={{ '--word-index': 3 }}
+                >
+                  — without the backlog
                 </span>
               </span>
             </h1>
 
-            <p className="hero-enter hero-delay-3 text-base sm:text-lg text-[#525A65] max-w-2xl mx-auto leading-relaxed">
-              AutoPR reads your repository, synthesizes a minimal code patch with Grok, verifies tests inside an isolated Docker container, and opens a ready-to-review Pull Request.
+            <p className="hero-enter hero-delay-3 text-[15px] sm:text-[17px] text-[#525A65] max-w-2xl mx-auto leading-[1.6]">
+              Turn GitHub issues into tested code changes and ready-to-merge Pull Requests automatically—inside isolated Docker sandboxes.
             </p>
 
             {/* Primary & Secondary CTAs */}
-            <div className="hero-enter hero-delay-4 flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+            <div className="hero-enter hero-delay-4 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={handleConnectGitHub}
-                className="btn-forge btn-forge-primary w-full sm:w-auto px-6 py-3 rounded-xl text-sm gap-2.5"
+                className="btn-forge btn-forge-primary w-full sm:w-auto px-7 py-3.5 rounded-full text-sm gap-2.5"
               >
                 <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -261,7 +246,7 @@ export default function LandingView() {
                 onClick={() =>
                   isAuthenticated ? navigateTo('dashboard') : scrollToSection('workflow')
                 }
-                className="btn-forge btn-forge-secondary w-full sm:w-auto px-6 py-3 rounded-xl text-sm gap-2"
+                className="btn-forge btn-forge-secondary w-full sm:w-auto px-7 py-3.5 rounded-full text-sm gap-2"
               >
                 <Play className="w-4 h-4 text-[#2C89FC] fill-[#2C89FC]/15" />
                 <span>
@@ -271,68 +256,159 @@ export default function LandingView() {
             </div>
           </div>
 
-          {/* CONNECTED AUTONOMOUS PIPELINE TRACE */}
-          <div
-            className="hero-enter hero-delay-4 hidden md:block relative max-w-3xl mx-auto mt-10"
-            onMouseEnter={() => setNodePaused(true)}
-            onMouseLeave={() => setNodePaused(false)}
-          >
-            {/* Signal Trace Rail behind nodes */}
-            <div
-              aria-hidden="true"
-              className="absolute top-5 left-12 right-12 h-[2px] bg-[#E5E7EB] overflow-hidden rounded-full"
-            >
-              <div className="h-full w-28 bg-gradient-to-r from-transparent via-[#2C89FC] to-transparent forge-trace-beam" />
-            </div>
+          {/* PRODUCT DASHBOARD PREVIEW MOCKUP */}
+          <div className="hero-enter hero-delay-4 max-w-5xl mx-auto mt-12 sm:mt-14">
+            <div className="bg-[#16191C] rounded-2xl sm:rounded-[20px] border border-[#272B30] shadow-[0_28px_68px_-20px_rgba(22,25,28,0.36)] overflow-hidden">
+              {/* Top Browser Chrome */}
+              <div className="px-4 sm:px-5 py-3 border-b border-[#272B30] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#374151]" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#4B5563]" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#6B7280]" />
+                  </div>
+                  <span className="font-mono text-[11px] sm:text-xs text-[#9CA3AF] truncate">
+                    autopr.dev/workspace/acme-core-api
+                  </span>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#2C89FC]/15 text-[#93C5FD] border border-[#2C89FC]/30 whitespace-nowrap shrink-0">
+                  Docker Sandbox Active
+                </span>
+              </div>
 
-            <div className="relative z-10 flex items-center justify-between gap-4 px-6">
-              {HERO_NODES.map((node, idx) => {
-                const Icon = node.icon;
-                const isActive = idx === activeNodeIdx;
-                return (
-                  <button
-                    key={node.id}
-                    type="button"
-                    onMouseEnter={() => setActiveNodeIdx(idx)}
-                    onClick={() => {
-                      setActiveNodeIdx(idx);
-                      setNodePaused(true);
-                    }}
-                    className="flex flex-col items-center gap-1.5 group cursor-pointer focus:outline-none"
-                  >
-                    <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
-                        isActive
-                          ? 'bg-[#16191C] text-white border border-[#16191C] shadow-[0_8px_20px_-6px_rgba(44,137,252,0.45)] scale-110 ring-4 ring-[#2C89FC]/15'
-                          : 'bg-white border border-[#E5E7EB] shadow-xs text-[#16191C] group-hover:border-[#2C89FC]/50'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-4 h-4 transition-colors ${isActive ? 'text-[#60A5FA]' : 'text-[#2C89FC]'}`}
-                        strokeWidth={2}
-                      />
+              {/* 3-Column Workspace Preview */}
+              <div className="p-3.5 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                {/* Left Sidebar: Navigation */}
+                <aside className="order-2 lg:order-1 lg:col-span-3 bg-[#1B1F23] border border-[#2A2F36] rounded-xl p-3.5 flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[10px] font-mono font-semibold tracking-wider text-[#9CA3AF] uppercase">
+                        Navigation
+                      </span>
+                      <span className="text-[11px] font-mono text-[#60A5FA]">
+                        v1.4
+                      </span>
                     </div>
-                    <span
-                      className={`text-[11px] whitespace-nowrap transition-colors ${
-                        isActive ? 'font-semibold text-[#16191C]' : 'font-medium text-[#525A65]'
-                      }`}
-                    >
-                      {node.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                    <div className="space-y-1">
+                      {HERO_MOCKUP_NAV.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <div
+                            key={item.id}
+                            className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 ${
+                              item.active
+                                ? 'bg-[#2C89FC]/18 text-white border border-[#2C89FC]/35'
+                                : 'text-[#9CA3AF] border border-transparent'
+                            }`}
+                          >
+                            <Icon
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                item.active ? 'text-[#60A5FA]' : 'text-[#6B7280]'
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-            {/* Live Stage Telemetry Caption */}
-            <div className="mt-4 flex justify-center">
-              <div
-                key={activeHeroNode.id}
-                className="forge-price-pop inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/90 border border-[#E5E7EB] text-[11px] text-[#525A65] shadow-xs"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2C89FC]" />
-                <span className="font-mono font-semibold text-[#16191C]">{activeHeroNode.label}:</span>
-                <span>{activeHeroNode.caption}</span>
+                  <div className="p-3 rounded-lg bg-[#16191C] border border-[#2A2F36] space-y-0.5">
+                    <div className="text-[10px] font-medium text-[#9CA3AF]">
+                      GitHub OAuth
+                    </div>
+                    <div className="text-xs font-mono text-[#60A5FA] truncate">
+                      Connected as @elena-dev
+                    </div>
+                  </div>
+                </aside>
+
+                {/* Center White Panel: Active Job & Terminal Proof */}
+                <div className="order-1 lg:order-2 lg:col-span-6 bg-white rounded-xl p-4 sm:p-5 text-[#16191C] flex flex-col justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-mono text-[#525A65] shrink-0">
+                        Issue #142
+                      </span>
+                      <span className="font-semibold text-sm sm:text-[15px] text-[#16191C] truncate">
+                        Add rate-limit middleware
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#EBF4FF] text-[#2C89FC] border border-[#2C89FC]/25 whitespace-nowrap shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#2C89FC]" />
+                      PR #418 Open
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="p-3 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB]">
+                      <div className="text-[11px] text-[#525A65]">Files Changed</div>
+                      <div className="text-sm sm:text-base font-bold text-[#16191C] mt-0.5">
+                        4 files
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB]">
+                      <div className="text-[11px] text-[#525A65]">Docker Tests</div>
+                      <div className="text-sm sm:text-base font-bold text-[#2C89FC] mt-0.5 tabular-nums">
+                        14 / 14
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB]">
+                      <div className="text-[11px] text-[#525A65]">Runtime</div>
+                      <div className="text-sm sm:text-base font-bold text-[#16191C] mt-0.5 tabular-nums">
+                        4.2s
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#16191C] rounded-xl p-3.5 sm:p-4 border border-[#272B30] font-mono text-[11px] sm:text-xs space-y-1.5 overflow-x-auto">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[#9CA3AF]">
+                        docker run --rm autopr/runner:node20
+                      </span>
+                      <span className="text-[#60A5FA] font-semibold shrink-0">
+                        PASS
+                      </span>
+                    </div>
+                    <div className="text-[#D1D5DB]">
+                      + src/middleware/rateLimit.ts (68 lines)
+                    </div>
+                    <div className="text-[#D1D5DB]">
+                      + tests/rateLimit.spec.ts (42 lines)
+                    </div>
+                    <div className="text-[#93C5FD] pt-0.5">
+                      Pushed branch feat/rate-limit-middleware -&gt; PR #418
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Sidebar: Task Inspector */}
+                <aside className="order-3 lg:col-span-3 bg-[#1B1F23] border border-[#2A2F36] rounded-xl p-4 flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="text-[10px] font-mono font-semibold tracking-wider text-[#9CA3AF] uppercase">
+                      Task Inspector
+                    </div>
+                    <div className="divide-y divide-[#2A2F36] text-xs">
+                      {HERO_INSPECTOR_ROWS.map((row) => (
+                        <div key={row.label} className="py-2 first:pt-0 space-y-0.5">
+                          <div className="text-[11px] text-[#9CA3AF]">{row.label}</div>
+                          <div
+                            className={`font-mono text-[11.5px] break-words ${
+                              row.accent ? 'text-[#93C5FD]' : 'text-white'
+                            }`}
+                          >
+                            {row.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-[#2A2F36] flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#D1D5DB]">Ready for review</span>
+                    <CheckCircle2 className="w-4 h-4 text-[#60A5FA] shrink-0" />
+                  </div>
+                </aside>
               </div>
             </div>
           </div>

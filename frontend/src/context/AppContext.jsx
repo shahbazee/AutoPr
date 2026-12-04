@@ -31,6 +31,7 @@ import {
   syncRepos as apiSyncRepos,
   toggleRepoActive as apiToggleRepoActive,
 } from '../api/client';
+import { formatCleanFailureMessage } from '../utils/errorSummary';
 
 const AppContext = createContext();
 
@@ -175,12 +176,17 @@ function formatEventLogLine(ev) {
         second: '2-digit',
       })
     : '--:--:--';
+  const rawMessage = ev.message || '';
+  const message =
+    ev.step === 'failed' || ev.step === 'retrying' || ev.level === 'error'
+      ? formatCleanFailureMessage(rawMessage, 3)
+      : rawMessage;
   return {
     id: ev.id,
     step: ev.step || '',
     level: ev.level || 'info',
     createdAt: ev.created_at,
-    text: `[${timeStr}] [${step}]${level === 'ERROR' ? ' [ERROR]' : ''} ${ev.message}`,
+    text: `[${timeStr}] [${step}]${level === 'ERROR' ? ' [ERROR]' : ''} ${message}`,
   };
 }
 
@@ -330,6 +336,25 @@ export function AppProvider({ children }) {
       lenisRef.current = null;
     };
   }, []);
+
+  // Lock background scroll and pause Lenis while the task modal is open
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    if (!isCustomTaskModalOpen) return undefined;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    if (lenisRef.current) {
+      lenisRef.current.stop();
+    }
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      if (lenisRef.current) {
+        lenisRef.current.start();
+      }
+    };
+  }, [isCustomTaskModalOpen]);
 
   // Re-measure scroll height when views or async data update
   useEffect(() => {
