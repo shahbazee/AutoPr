@@ -82,18 +82,18 @@ export default function Navbar() {
   };
 
   const navLinkClass = (active) =>
-    `px-3 py-1.5 rounded-lg text-[13.5px] transition-all duration-150 whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+    `px-3 py-1.5 rounded-full text-[13px] transition-all duration-150 whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
       active
-        ? 'bg-[#16191C] text-white font-semibold'
-        : 'text-[#374151] hover:text-[#004AC6] hover:bg-[#EEF0FF] font-medium'
+        ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold ring-1 ring-[#2C89FC]/25'
+        : 'text-[#4B5563] hover:text-[#16191C] hover:bg-[#EBF4FF]/60 font-medium'
     }`;
 
   const landingNavLinkClass =
-    "relative px-2 py-1.5 text-[14px] tracking-[-0.01em] font-medium text-[#525A65] hover:text-[#16191C] active:scale-[0.98] transition-colors duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C89FC] rounded-md after:content-[''] after:absolute after:left-2 after:right-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[#2C89FC] after:scale-x-0 hover:after:scale-x-100 after:transition-transform after:duration-200 after:origin-center";
+    'nav-editorial-link px-3 py-1.5 text-[14px] tracking-[-0.01em] font-medium text-[#374151] hover:text-[#004AC6] transition-colors duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C89FC]/60 rounded-md';
 
   if (isLanding) {
     return (
-      <header className="sticky top-0 z-50 border-b border-[#E5E7EB]/85 bg-white/90 backdrop-blur-md">
+      <header className="sticky top-0 z-50 border-b border-[#DCE7F5]/90 bg-[#F7FAFF]/88 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Left: Brand Logo */}
           <div className="md:flex-1 flex items-center justify-start">
@@ -103,7 +103,7 @@ export default function Navbar() {
               className="flex items-center gap-2.5 group focus:outline-none shrink-0 cursor-pointer"
             >
               <AutoPRLogoMark />
-              <span className="font-bold text-[17px] tracking-[-0.03em] text-[#16191C]">
+              <span className="font-bold text-[18px] tracking-[-0.03em] text-[#16191C] group-hover:text-[#004AC6] transition-colors">
                 AutoPR
               </span>
             </button>
@@ -112,7 +112,7 @@ export default function Navbar() {
           {/* Center: Landing Navigation Links */}
           <nav
             aria-label="Homepage navigation"
-            className="hidden md:flex items-center justify-center gap-6 lg:gap-8"
+            className="hidden md:flex items-center justify-center gap-1 lg:gap-4"
           >
             <button
               type="button"
@@ -151,7 +151,7 @@ export default function Navbar() {
             </button>
           </nav>
 
-          {/* Right: Login (Guest) or Dashboard + User Icon (Logged-In) */}
+          {/* Right: Login (Guest) + Primary Dark Pill CTA */}
           <div className="md:flex-1 flex items-center justify-end gap-2.5 shrink-0">
             {isAuthenticated ? (
               <>
@@ -160,13 +160,13 @@ export default function Navbar() {
                   onClick={() => navigateTo('settings')}
                   title="Account Settings"
                   aria-label="Account Settings"
-                  className="hidden sm:inline-flex relative w-9 h-9 rounded-full bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E5E7EB] text-[#16191C] items-center justify-center transition-colors cursor-pointer"
+                  className="hidden sm:inline-flex relative w-9 h-9 rounded-full bg-[#EBF4FF] hover:bg-[#DCEBFF] border border-[#CFE0FA] text-[#16191C] items-center justify-center transition-colors cursor-pointer"
                 >
                   <User className="w-4 h-4" strokeWidth={2} />
                   <span
-                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white ${
+                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#F7FAFF] ${
                       user?.github_connected === false
-                        ? 'bg-amber-500'
+                        ? 'bg-amber-400'
                         : 'bg-emerald-500'
                     }`}
                   />
@@ -176,27 +176,37 @@ export default function Navbar() {
                   onClick={() => handleNavClick('dashboard')}
                   title="Open Dashboard"
                   aria-label="Open Dashboard"
-                  className="inline-flex h-10 items-center gap-1.5 px-5 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex h-9 items-center gap-1.5 px-5 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13.5px] font-medium shadow-[0_8px_20px_-10px_rgba(22,25,28,0.45)] transition-all duration-150 whitespace-nowrap cursor-pointer"
                 >
-                  <LayoutDashboard className="w-4 h-4 shrink-0" />
+                  <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
                   <span>Dashboard</span>
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={loginWithGitHub}
-                title="Sign in with GitHub OAuth"
-                className="inline-flex h-10 items-center px-6 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Log in
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={loginWithGitHub}
+                  title="Sign in with GitHub OAuth"
+                  className="hidden sm:inline-flex h-9 items-center px-5 rounded-full bg-[#E9F1FD] hover:bg-[#DCE9FC] text-[#16191C] text-[13.5px] font-medium border border-[#D4E3FA] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Login
+                </button>
+                <button
+                  type="button"
+                  onClick={loginWithGitHub}
+                  title="Connect your GitHub repository"
+                  className="inline-flex h-9 items-center px-5 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13.5px] font-medium shadow-[0_8px_20px_-10px_rgba(22,25,28,0.45)] transition-all duration-150 whitespace-nowrap cursor-pointer"
+                >
+                  Connect GitHub
+                </button>
+              </>
             )}
 
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="md:hidden w-9 h-9 flex items-center justify-center rounded-full text-[#525A65] hover:text-[#16191C] hover:bg-[#F7F7F7] cursor-pointer"
+              className="md:hidden w-9 h-9 flex items-center justify-center rounded-full text-[#16191C] hover:bg-[#EBF4FF] cursor-pointer"
               aria-label="Toggle Navigation"
               aria-expanded={mobileMenuOpen}
             >
@@ -211,7 +221,7 @@ export default function Navbar() {
 
         {/* Landing Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[#E5E7EB] bg-white px-4 py-3 space-y-1 shadow-lg">
+          <div className="md:hidden border-t border-[#DCE7F5] bg-[#F7FAFF]/95 backdrop-blur-md px-4 py-3 space-y-1 shadow-lg">
             {[
               { id: 'hero', label: 'Home' },
               { id: 'workflow', label: 'Workflow' },
@@ -226,22 +236,33 @@ export default function Navbar() {
                   scrollToSection(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-[#16191C] hover:bg-[#F7F7F7] cursor-pointer"
+                className="w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium text-[#16191C] hover:bg-[#EBF4FF] hover:text-[#004AC6] cursor-pointer"
               >
                 {item.label}
               </button>
             ))}
-            {isAuthenticated && (
+            {isAuthenticated ? (
               <button
                 type="button"
                 onClick={() => {
                   handleNavClick('settings');
                   setMobileMenuOpen(false);
                 }}
-                className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-[#16191C] hover:bg-[#F7F7F7] flex items-center gap-2 cursor-pointer"
+                className="w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium text-[#16191C] hover:bg-[#EBF4FF] flex items-center gap-2 cursor-pointer"
               >
                 <User className="w-4 h-4" />
                 <span>Account Settings</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  loginWithGitHub();
+                }}
+                className="w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium text-[#004AC6] bg-[#EBF4FF] hover:bg-[#DCEBFF] cursor-pointer"
+              >
+                Login with GitHub
               </button>
             )}
           </div>
@@ -251,7 +272,7 @@ export default function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b bg-white border-[#E5E7EB] relative">
+    <header className="sticky top-0 z-50 border-b border-[#DCE7F5] bg-[#F7FAFF]/92 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
         {/* Brand Logo */}
         <button
@@ -261,10 +282,10 @@ export default function Navbar() {
         >
           <AutoPRLogoMark />
           <div className="flex items-center gap-2">
-            <span className="font-bold text-[17px] tracking-[-0.03em] text-[#16191C]">
+            <span className="font-bold text-[18px] tracking-[-0.03em] text-[#16191C] group-hover:text-[#004AC6] transition-colors">
               AutoPR
             </span>
-            <span className="hidden 2xl:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F7F7F7] text-[#525A65] border border-[#E5E7EB]">
+            <span className="hidden 2xl:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#EBF4FF] text-[#004AC6] border border-[#2C89FC]/25">
               Workspace
             </span>
           </div>
@@ -296,8 +317,8 @@ export default function Navbar() {
               <span
                 className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full tabular-nums ${
                   currentView === 'jobs'
-                    ? 'bg-white/15 text-white'
-                    : 'bg-[#F7F7F7] text-[#525A65] border border-[#E5E7EB]'
+                    ? 'bg-white text-[#004AC6] border border-[#2C89FC]/20'
+                    : 'bg-[#E8F0FE] text-[#374151]'
                 }`}
               >
                 {jobs.length}
@@ -325,8 +346,8 @@ export default function Navbar() {
               <span
                 className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full tabular-nums ${
                   currentView === 'diffs'
-                    ? 'bg-white/15 text-white'
-                    : 'bg-[#EBF4FF] text-[#2C89FC] border border-[#2C89FC]/20'
+                    ? 'bg-white text-[#004AC6] border border-[#2C89FC]/20'
+                    : 'bg-[#E8F0FE] text-[#374151]'
                 }`}
               >
                 {diffCount}
@@ -341,8 +362,8 @@ export default function Navbar() {
               <span
                 className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full tabular-nums ${
                   currentView === 'pull-requests' || currentView === 'pr-detail'
-                    ? 'bg-white/15 text-white'
-                    : 'bg-[#F7F7F7] text-[#525A65] border border-[#E5E7EB]'
+                    ? 'bg-white text-[#004AC6] border border-[#2C89FC]/20'
+                    : 'bg-[#E8F0FE] text-[#374151]'
                 }`}
               >
                 {pullRequests.length}
@@ -369,14 +390,14 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => navigateTo('settings')}
-            className="hidden sm:inline-flex relative w-9 h-9 rounded-full bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E5E7EB] transition-colors text-[#16191C] items-center justify-center cursor-pointer"
+            className="hidden sm:inline-flex relative w-9 h-9 rounded-full bg-[#EBF4FF] hover:bg-[#DCEBFF] border border-[#CFE0FA] transition-colors text-[#16191C] items-center justify-center cursor-pointer"
             title="Account Settings"
             aria-label="Account Settings"
           >
             <User className="w-4 h-4" strokeWidth={2} />
             <span
-              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white ${
-                user?.github_connected === false ? 'bg-amber-500' : 'bg-emerald-500'
+              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#F7FAFF] ${
+                user?.github_connected === false ? 'bg-amber-400' : 'bg-emerald-500'
               }`}
               title={user?.github_connected === false ? 'GitHub Disconnected' : 'Connected'}
             ></span>
@@ -385,9 +406,9 @@ export default function Navbar() {
           <button
             type="button"
             onClick={handleOpenCustomTask}
-            className="btn-forge btn-forge-primary min-h-[38px] px-3.5 py-1.5 rounded-lg text-[13px] font-semibold gap-1.5 whitespace-nowrap"
+            className="inline-flex h-9 items-center px-4.5 rounded-full bg-[#16191C] hover:bg-[#272B30] text-white text-[13px] font-semibold gap-1.5 shadow-[0_8px_20px_-10px_rgba(22,25,28,0.45)] transition-all duration-150 whitespace-nowrap cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.25} />
+            <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
             <span>New Job</span>
           </button>
 
@@ -395,7 +416,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="xl:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#525A65] hover:text-[#16191C] hover:bg-[#F7F7F7] border border-transparent hover:border-[#E5E7EB] cursor-pointer"
+            className="xl:hidden w-9 h-9 flex items-center justify-center rounded-full text-[#16191C] hover:bg-[#EBF4FF] cursor-pointer"
             aria-label="Toggle Navigation"
             aria-expanded={mobileMenuOpen}
           >
@@ -404,22 +425,16 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Subtle Scroll Progress Hairline */}
-      <div
-        aria-hidden="true"
-        className="forge-scroll-progress h-[2px] w-full absolute bottom-0 left-0 pointer-events-none"
-      />
-
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="xl:hidden border-t border-[#E5E7EB] bg-white px-4 py-3 space-y-1 shadow-lg">
+        <div className="xl:hidden border-t border-[#DCE7F5] bg-[#F7FAFF]/95 backdrop-blur-md px-4 py-3 space-y-1 shadow-lg">
               <button
                 type="button"
                 onClick={() => {
                   handleNavClick('landing');
                   setMobileMenuOpen(false);
                 }}
-                className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-[#525A65] hover:bg-[#F7F7F7]"
+                className="w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium text-[#525A65] hover:text-[#16191C] hover:bg-[#EBF4FF] transition-colors"
               >
                 ← Back to Homepage
               </button>
@@ -429,10 +444,10 @@ export default function Navbar() {
                   handleNavClick('dashboard');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium transition-colors ${
                   currentView === 'dashboard'
-                    ? 'bg-[#16191C] text-white'
-                    : 'text-[#16191C] hover:bg-[#F7F7F7]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 Dashboard Analytics
@@ -443,10 +458,10 @@ export default function Navbar() {
                   handleNavClick('repos');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium transition-colors ${
                   currentView === 'repos' || currentView === 'repo-issues'
-                    ? 'bg-[#16191C] text-white'
-                    : 'text-[#16191C] hover:bg-[#F7F7F7]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 Repositories
@@ -457,14 +472,14 @@ export default function Navbar() {
                   handleNavClick('jobs');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium flex items-center justify-between ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium flex items-center justify-between transition-colors ${
                   currentView === 'jobs'
-                    ? 'bg-[#16191C] text-white'
-                    : 'text-[#16191C] hover:bg-[#F7F7F7]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 <span>Jobs Queue</span>
-                <span className="text-xs bg-[#F7F7F7] text-[#525A65] px-2 py-0.5 rounded-full font-mono border border-[#E5E7EB]">
+                <span className="text-xs bg-white text-[#004AC6] px-2 py-0.5 rounded-full font-mono border border-[#DCE7F5]">
                   {jobs.length}
                 </span>
               </button>
@@ -474,10 +489,10 @@ export default function Navbar() {
                   handleNavClick('job-detail');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium flex items-center justify-between ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium flex items-center justify-between transition-colors ${
                   currentView === 'job-detail'
-                    ? 'bg-[#16191C] text-white'
-                    : 'text-[#16191C] hover:bg-[#F7F7F7]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 <span>Live Console {activeJob ? `(#${activeJob.id})` : ''}</span>
@@ -489,14 +504,14 @@ export default function Navbar() {
                   handleNavClick('diffs');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium flex items-center justify-between ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium flex items-center justify-between transition-colors ${
                   currentView === 'diffs'
-                    ? 'bg-[#16191C] text-white'
-                    : 'bg-[#EBF4FF] text-[#2C89FC]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 <span>Code Diffs</span>
-                <span className="text-xs bg-white text-[#2C89FC] px-2 py-0.5 rounded-full font-mono border border-[#2C89FC]/20">
+                <span className="text-xs bg-white text-[#004AC6] px-2 py-0.5 rounded-full font-mono border border-[#DCE7F5]">
                   {diffCount}
                 </span>
               </button>
@@ -506,14 +521,14 @@ export default function Navbar() {
                   handleNavClick('pull-requests');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium flex items-center justify-between ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium flex items-center justify-between transition-colors ${
                   currentView === 'pull-requests' || currentView === 'pr-detail'
-                    ? 'bg-[#16191C] text-white'
-                    : 'text-[#16191C] hover:bg-[#F7F7F7]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 <span>Pull Requests</span>
-                <span className="text-xs bg-[#F7F7F7] text-[#525A65] px-2 py-0.5 rounded-full font-mono border border-[#E5E7EB]">
+                <span className="text-xs bg-white text-[#004AC6] px-2 py-0.5 rounded-full font-mono border border-[#DCE7F5]">
                   {pullRequests.length}
                 </span>
               </button>
@@ -523,10 +538,10 @@ export default function Navbar() {
                   handleNavClick('billing');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium transition-colors ${
                   currentView === 'billing'
-                    ? 'bg-[#16191C] text-white'
-                    : 'text-[#16191C] hover:bg-[#F7F7F7]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 Billing &amp; Usage
@@ -537,10 +552,10 @@ export default function Navbar() {
                   handleNavClick('settings');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-full text-sm font-medium transition-colors ${
                   currentView === 'settings'
-                    ? 'bg-[#16191C] text-white'
-                    : 'text-[#16191C] hover:bg-[#F7F7F7]'
+                    ? 'bg-[#EBF4FF] text-[#004AC6] font-semibold'
+                    : 'text-[#16191C] hover:bg-[#EBF4FF]'
                 }`}
               >
                 Settings

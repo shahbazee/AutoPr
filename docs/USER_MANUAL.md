@@ -55,7 +55,7 @@ To start using AutoPR, sign in with your GitHub account.
 ![AutoPR Homepage and Sign-In](screenshots/01-landing-page.png)
 
 1. Open AutoPR in your web browser.
-2. Click **Log in** in the top-right corner or **Connect GitHub Repository** in the center of the page.
+2. Click **Login** (or **Connect GitHub**) in the top-right corner, or **Connect GitHub Repository** in the center of the page.
 3. On GitHub's authorization page, review the requested permissions (`read:user`, `user:email`, `repo`, `admin:repo_hook`) and click **Authorize**.
    - These permissions allow AutoPR to read your repositories and open issues, create branches and Pull Requests, and configure webhooks for `@autopr` comment updates.
    - Your GitHub access token is stored encrypted on the server.

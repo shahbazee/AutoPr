@@ -157,22 +157,22 @@ export default function LandingView() {
   return (
     <div ref={rootRef} className="page-view">
       {/* HERO SECTION WITH FORGE SKY-BLUE ATMOSPHERIC WASH */}
-      <section id="hero" className="forge-hero-wash pt-14 pb-16 sm:pt-20 sm:pb-24">
+      <section id="hero" className="forge-hero-wash pt-16 pb-16 sm:pt-24 sm:pb-24">
         <div
           aria-hidden="true"
-          className="forge-hero-aura pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[780px] h-[340px] rounded-full bg-[radial-gradient(closest-side,rgba(44,137,252,0.18),transparent)] blur-2xl"
+          className="forge-hero-aura pointer-events-none absolute top-10 left-1/2 -translate-x-1/2 w-[860px] h-[380px] rounded-full bg-[radial-gradient(closest-side,rgba(44,137,252,0.18),transparent)] blur-3xl"
         />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-4xl mx-auto space-y-6">
-            {/* Editorial Hero Display Headline */}
+          <div className="text-center max-w-4xl mx-auto">
+            {/* Editorial Serif Headline with Staggered Reveal */}
             <h1
-              aria-label="Your autonomous PR engineer — without the backlog"
-              className="forge-hero-editorial text-[36px] sm:text-[52px] lg:text-[64px] font-semibold text-[#16191C] tracking-[-0.025em] leading-[1.12]"
+              aria-label="Your autonomous PR engineer without the backlog"
+              className="forge-hero-display text-[38px] sm:text-[54px] lg:text-[64px] font-medium text-[#16191C]"
             >
               <span className="inline-flex flex-wrap items-center justify-center gap-x-[0.24em]">
-                {['Your', 'autonomous'].map((word, idx) => (
-                  <span key={word} className="inline-block overflow-hidden pb-1">
+                {['Your', 'autonomous', 'PR', 'engineer'].map((word, idx) => (
+                  <span key={word} className="inline-block overflow-clip pb-1">
                     <span
                       className="forge-hero-word"
                       style={{ '--word-index': idx }}
@@ -181,51 +181,39 @@ export default function LandingView() {
                     </span>
                   </span>
                 ))}
-                <span className="relative inline-block px-3 py-1">
-                  <span
-                    className="forge-hero-word"
-                    style={{ '--word-index': 2 }}
-                  >
-                    PR engineer
-                  </span>
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 320 92"
-                    fill="none"
-                    className="pointer-events-none absolute -inset-x-2 -inset-y-1 w-[calc(100%+16px)] h-[calc(100%+8px)]"
-                    preserveAspectRatio="none"
-                  >
-                    <ellipse
-                      cx="160"
-                      cy="46"
-                      rx="150"
-                      ry="36"
-                      transform="rotate(-2 160 46)"
-                      stroke="#2C89FC"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeOpacity="0.88"
-                    />
-                  </svg>
-                </span>
               </span>
               <br />
-              <span className="inline-block overflow-hidden pb-2 mt-1">
-                <span
-                  className="forge-hero-word text-[#16191C]"
-                  style={{ '--word-index': 3 }}
-                >
-                  — without the backlog
+              <span className="inline-block overflow-clip pb-2 mt-1">
+                <span className="forge-hero-gradient-text inline-block font-medium">
+                  without the backlog
                 </span>
               </span>
             </h1>
 
-            <p className="hero-enter hero-delay-3 text-[15px] sm:text-[17px] text-[#525A65] max-w-2xl mx-auto leading-[1.6]">
+            <p className="hero-enter hero-delay-2 mt-5 text-[15px] sm:text-[17px] text-[#475569] max-w-xl mx-auto leading-[1.65]">
               Turn GitHub issues into tested code changes and ready-to-merge Pull Requests automatically—inside isolated Docker sandboxes.
             </p>
 
-            {/* Primary & Secondary CTAs */}
-            <div className="hero-enter hero-delay-4 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            {/* Inline Project Capability Strip */}
+            <div className="hero-enter hero-delay-3 mt-7 flex flex-wrap items-center justify-center gap-y-2.5 gap-x-5 text-[13.5px] font-medium text-[#1E293B]">
+              <div className="inline-flex items-center gap-2">
+                <Code2 className="w-4 h-4 text-[#004AC6] shrink-0" strokeWidth={2} />
+                <span>Isolated Docker sandboxes</span>
+              </div>
+              <span className="hidden sm:inline-block h-4 w-px bg-[#C7D7ED]" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#004AC6] shrink-0" strokeWidth={2} />
+                <span>Automated test verification</span>
+              </div>
+              <span className="hidden sm:inline-block h-4 w-px bg-[#C7D7ED]" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2">
+                <GitPullRequest className="w-4 h-4 text-[#004AC6] shrink-0" strokeWidth={2} />
+                <span>Ready-to-merge GitHub PRs</span>
+              </div>
+            </div>
+
+            {/* Primary & Secondary CTAs (Kept as existing project buttons) */}
+            <div className="hero-enter hero-delay-4 mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={handleConnectGitHub}
