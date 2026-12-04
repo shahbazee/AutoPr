@@ -35,8 +35,10 @@ def _run_git(command, cwd=None, token=None):
 def clone_repo(job):
     repo = job.repository
     path = settings.BASE_DIR / "workspaces" / f"job_{job.id}"
-    if path.exists():
+    if (path / ".git").is_dir():
         return path
+    if path.exists():
+        shutil.rmtree(path, ignore_errors=True)
     url = repo.clone_url
     token = None
     if repo.is_private:

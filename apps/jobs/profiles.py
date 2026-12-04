@@ -74,9 +74,7 @@ def temp_test_relpath(profile: RuntimeProfile, job_id: int | str) -> str:
     if profile.runtime == "node":
         ext = profile.test_ext or ".test.js"
         return f"test_autopr_job_{job_id}{ext}"
-    if profile.test_framework == "django":
-        return f"test_autopr_job_{job_id}.py"
-    return f"tests/test_autopr_job_{job_id}.py"
+    return f"test_autopr_job_{job_id}.py"
 
 
 def _read_python_deps(root: Path) -> str:
@@ -240,6 +238,10 @@ def _build_node_profile(
         test_framework = "jest"
     elif ("jest" in deps or "react-scripts" in deps) and has_valid_test:
         test_cmd = (pm, "test", "--", "--watchAll=false")
+        test_framework = "jest"
+        generate_tests_supported = True
+    elif "jest" in deps:
+        test_cmd = ("npx", "--no-install", "jest")
         test_framework = "jest"
         generate_tests_supported = True
     elif has_valid_test:

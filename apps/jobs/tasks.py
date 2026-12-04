@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import re
 import shutil
 import stat
 import time
@@ -22,6 +24,10 @@ from apps.pull_request.services import (
     post_pr_comment,
 )
 
+from .errors import (
+    format_job_failure,
+    format_test_failure_summary,
+)
 from .groq_client import (
     GroqResponseError,
     generate_tests,
@@ -40,54 +46,42 @@ from .sandbox import (
 )
 from .services import checkout_branch, clone_repo, get_head_sha, push_changes
 
+logger = logging.getLogger(__name__)
 MODEL = "openai/gpt-oss-120b"
 INPUT_PRICE = Decimal("0.15")
 OUTPUT_PRICE = Decimal("0.60")
-FAILURE_KEYWORDS = (
-    "modulenotfounderror",
-    "importerror",
-    "improperlyconfigured",
-    "syntaxerror",
-    "assertionerror",
-    "attributeerror",
-    "typeerror",
-    "valueerror",
-    "keyerror",
-    "nameerror",
-    "operationalerror",
-    "failed ",
-    "error:",
-    "fail ",
-    "cannot find module",
-    "missing script",
-    "not ok ",
-    "docker ",
-    "timed out",
+FAIL_LINE_RE = re.compile(
+    r"^\s*(?:FAILED|ERROR:?|FAIL:?|not ok \d+|✖|×)\s+(.+)$",
+    re.MULTILINE,
 )
 
 
 def _summarize_failure(output: str, max_chars: int = 1200) -> str:
     """Extract concise failure lines from test or setup output."""
-    text = (output or "").strip()
-    if not text:
-        return "Tests failed with no output."
-    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
-    picked: list[str] = []
-    for idx, line in enumerate(lines):
-        low = line.lower()
-        if any(kw in low for kw in FAILURE_KEYWORDS) or line.startswith("E "):
-            start = max(0, idx - 1)
-            for item in lines[start : idx + 2]:
-                if item not in picked:
-                    picked.append(item)
-    if picked:
-        summary = "\n".join(picked)
-        if len(summary) <= max_chars:
-            return summary
-    tail = "\n".join(lines[-20:])
-    if len(tail) <= max_chars:
-        return tail
-    return "..." + tail[-(max_chars - 3) :]
+    return format_test_failure_summary(output, max_chars=max_chars)
+
+
+def _only_generated_tests_failed(output: str, test_token: str) -> bool:
+    """Return True when failure lines exist and belong only to temp tests."""
+    matches = FAIL_LINE_RE.findall(output or "")
+    return bool(matches) and all(test_token in line for line in matches)
+
+
+def _record_retry_failure(job, attempt, kind, detail, last_test_failure):
+    """Build retry feedback cleanly and emit concise warning event."""
+    feedback = detail
+    if last_test_failure:
+        feedback = (
+            f"{detail}\n\n" f"Earlier test failure:\n{last_test_failure}"
+        )
+    short_detail = " ".join((detail or "").split())[:220]
+    _set_status(
+        job,
+        Job.Status.RETRYING,
+        f"Attempt {attempt} failed ({kind}): {short_detail}",
+        level=JobEvent.Level.WARNING,
+    )
+    return feedback
 
 
 def _record_billing_usage(job):
@@ -179,7 +173,7 @@ def _notify_followup_failure(job, message):
         pr = job.parent_job.pull_request
     except ObjectDoesNotExist:
         return
-    summary = _summarize_failure(message, max_chars=600)
+    summary = (message or "").strip()[:600]
     post_pr_comment(
         pr,
         f"AutoPR could not complete update job #{job.id}:\n\n"
@@ -188,19 +182,22 @@ def _notify_followup_failure(job, message):
 
 
 def _finish_failed(job, message):
+    logger.warning("Job #%s failed: %s", job.id, message)
+    event_msg, summary_msg = format_job_failure(
+        message, attempts=job.attempt_count
+    )
     _record_billing_usage(job)
     job.status = Job.Status.FAILED
-    job.error_message = message
+    job.error_message = summary_msg
     job.finished_at = timezone.now()
     job.save(update_fields=["status", "error_message", "finished_at"])
-    event_msg = message if len(message) <= 2000 else message[:1997] + "..."
     JobEvent.objects.create(
         job=job,
         level=JobEvent.Level.ERROR,
         step=Job.Status.FAILED,
         message=event_msg,
     )
-    _notify_followup_failure(job, message)
+    _notify_followup_failure(job, summary_msg)
 
 
 def _remove_readonly(func, path, _exc):
@@ -310,8 +307,10 @@ def process_job(job_id):
         error_feedback = None
         last_test_failure = None
         last_edits_summary = None
+        last_diff_summary = None
         generated_test_path = None
         generated_test_code = None
+        test_regen_note = None
 
         for attempt in range(1, job.max_attempts + 1):
             if _is_cancelled(job):
@@ -333,15 +332,28 @@ def process_job(job_id):
 
             task_text = job.task_text
             if error_feedback:
-                task_text = (
-                    f"{task_text}\n\n"
-                    f"Previous attempt failed:\n{error_feedback}"
-                )
-                if last_edits_summary:
-                    task_text = (
-                        f"{task_text}\n\n"
-                        f"Previous edits:\n{last_edits_summary}"
+                retry_parts = [
+                    task_text,
+                    (
+                        "IMPORTANT RETRY NOTICE: The repository was reset to "
+                        "its clean initial state before this retry. None of "
+                        "the newly created files from earlier attempts exist "
+                        "on disk. Emit a COMPLETE 'edits' list from scratch "
+                        "(use 'create' for all new files, and 'replace'/"
+                        "'write' only for existing repository files)."
+                    ),
+                    f"Previous attempt failed:\n{error_feedback}",
+                ]
+                if last_diff_summary:
+                    retry_parts.append(
+                        "Previous attempt diff (reverted before this retry):\n"
+                        f"{last_diff_summary}"
                     )
+                elif last_edits_summary:
+                    retry_parts.append(
+                        f"Previous attempted edits:\n{last_edits_summary}"
+                    )
+                task_text = "\n\n".join(retry_parts)
 
             started = time.monotonic()
             try:
@@ -363,7 +375,12 @@ def process_job(job_id):
                     True,
                 )
                 edits = result["edits"]
-                last_edits_summary = json.dumps(edits)[:3000]
+                last_edits_summary = json.dumps(
+                    [
+                        {"path": e.get("path"), "action": e.get("action")}
+                        for e in edits
+                    ]
+                )[:1500]
             except GroqResponseError as exc:
                 latency = int((time.monotonic() - started) * 1000)
                 _record_llm_call(
@@ -375,37 +392,15 @@ def process_job(job_id):
                     latency,
                     False,
                 )
-                detail = str(exc)
-                error_feedback = detail
-                if last_test_failure:
-                    error_feedback = (
-                        f"{error_feedback}\n\n"
-                        f"Earlier test failure:\n{last_test_failure}"
-                    )
-                _set_status(
-                    job,
-                    Job.Status.RETRYING,
-                    f"Attempt {attempt} failed (LLM response):\n"
-                    f"{detail[:600]}",
-                    level=JobEvent.Level.WARNING,
+                error_feedback = _record_retry_failure(
+                    job, attempt, "LLM response", str(exc), last_test_failure
                 )
                 continue
             except Exception as exc:
                 latency = int((time.monotonic() - started) * 1000)
                 _record_llm_call(job, attempt, MODEL, 0, 0, latency, False)
-                detail = str(exc)
-                error_feedback = detail
-                if last_test_failure:
-                    error_feedback = (
-                        f"{error_feedback}\n\n"
-                        f"Earlier test failure:\n{last_test_failure}"
-                    )
-                _set_status(
-                    job,
-                    Job.Status.RETRYING,
-                    f"Attempt {attempt} failed (LLM/API error):\n"
-                    f"{detail[:600]}",
-                    level=JobEvent.Level.WARNING,
+                error_feedback = _record_retry_failure(
+                    job, attempt, "LLM error", str(exc), last_test_failure
                 )
                 continue
 
@@ -413,19 +408,15 @@ def process_job(job_id):
                 diff = apply_edits(
                     repo_path, edits, truncated_paths=truncated_paths
                 )
+                last_diff_summary = diff[:2500]
             except Exception as exc:
-                error_feedback = f"Edit failed:\n{exc}"
-                if last_test_failure:
-                    error_feedback = (
-                        f"{error_feedback}\n\n"
-                        f"Earlier test failure:\n{last_test_failure}"
-                    )
-                _set_status(
+                last_diff_summary = None
+                error_feedback = _record_retry_failure(
                     job,
-                    Job.Status.RETRYING,
-                    f"Attempt {attempt} failed (patch error):\n"
-                    f"{str(exc)[:600]}",
-                    level=JobEvent.Level.WARNING,
+                    attempt,
+                    "patch error",
+                    f"Edit failed:\n{exc}",
+                    last_test_failure,
                 )
                 continue
 
@@ -449,7 +440,9 @@ def process_job(job_id):
                         model=MODEL,
                         profile=profile,
                         test_relpath=test_relpath,
+                        regen_note=test_regen_note,
                     )
+                    test_regen_note = None
                     gen_latency = int((time.monotonic() - gen_started) * 1000)
                     _record_llm_call(
                         job,
@@ -574,29 +567,49 @@ def process_job(job_id):
             last_test_failure = output
             error_feedback = f"Tests failed:\n{output}"
             test_token = f"test_autopr_job_{job.id}"
+            has_test_infra_error = any(
+                err in output
+                for err in (
+                    "SyntaxError",
+                    "ImportError",
+                    "ModuleNotFoundError",
+                    "Cannot find module",
+                    "ERR_MODULE_NOT_FOUND",
+                    "Cannot use import statement outside a module",
+                    "Failed to resolve import",
+                    "NameError",
+                    "ReferenceError",
+                    "AttributeError",
+                    "FileNotFoundError",
+                    "[Errno 2]",
+                    "can't open file",
+                    "PydanticUserError",
+                    "async def functions are not natively supported",
+                )
+            )
             broken_generated_test = test_token in output and (
                 test_result.get("returncode") == 2
-                or any(
-                    err in output
-                    for err in (
-                        "SyntaxError",
-                        "ImportError",
-                        "ModuleNotFoundError",
-                        "Cannot find module",
-                        "NameError",
-                        "AttributeError",
-                    )
+                or has_test_infra_error
+                or (
+                    attempt >= 2
+                    and _only_generated_tests_failed(output, test_token)
                 )
             )
             if broken_generated_test:
+                test_regen_note = format_test_failure_summary(
+                    output, max_chars=500
+                )
                 generated_test_path = None
                 generated_test_code = None
-            failure_summary = _summarize_failure(output)
+            failure_summary = format_test_failure_summary(
+                output,
+                prefix=f"Attempt {attempt} failed — Tests failed",
+                max_chars=500,
+            )
             _set_status(
                 job,
                 Job.Status.RETRYING,
-                f"Attempt {attempt} failed (tests failed):\n"
-                f"{failure_summary}",
+                failure_summary,
                 level=JobEvent.Level.WARNING,
             )
 

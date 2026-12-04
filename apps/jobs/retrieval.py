@@ -79,6 +79,13 @@ PRIORITY_FILENAMES = {
     "main.py",
     "app.py",
 }
+MANIFEST_FILENAMES = {
+    "package.json",
+    "requirements.txt",
+    "pyproject.toml",
+    "pytest.ini",
+    "tsconfig.json",
+}
 
 
 def _keywords(task_text):
@@ -185,6 +192,11 @@ def find_relevant_files(
             score += 100
         if path.name.lower() in PRIORITY_FILENAMES:
             score += 4
+        if (
+            path.name.lower() in MANIFEST_FILENAMES
+            and len(rel.split("/")) <= 2
+        ):
+            score += 40
         if "requirements" in rel_lower:
             score += 3
         scored.append((score, rel, path))

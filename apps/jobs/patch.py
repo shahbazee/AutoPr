@@ -147,12 +147,13 @@ def apply_edits(repo_path, edits, truncated_paths=None):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8", newline="\n")
         elif action == "replace":
-            _apply_replace(
-                target,
-                rel_path,
-                edit.get("old_code", ""),
-                edit.get("new_code", ""),
-            )
+            old_code = edit.get("old_code")
+            new_code = edit.get("new_code")
+            if not isinstance(old_code, str) or not isinstance(new_code, str):
+                raise ValueError(
+                    f"replace requires string old_code/new_code for {rel_path}"
+                )
+            _apply_replace(target, rel_path, old_code, new_code)
         elif action == "delete":
             if target.exists():
                 target.unlink()

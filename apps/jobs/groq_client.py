@@ -64,10 +64,20 @@ TEST_PROMPT_SPECS = {
         "behaviour described in the task. "
         "Use pytest and existing project libraries (or the Python "
         "standard library when no external packages are needed). "
+        "Test behaviour requested by the task, not the buggy code. "
+        "Do NOT use @pytest.mark.asyncio or async def test_* unless "
+        "pytest-asyncio is listed in the project dependencies; test async "
+        "functions with asyncio.run(...) inside regular def test_* "
+        "functions instead. "
+        "Do NOT assert unrequested exact error wording or exact str(exc) "
+        "equality unless the task explicitly specifies the exact text; "
+        "prefer pytest.raises(ExpectedError) or minimal required substrings. "
+        "Remember Pydantic v2 uses 'Extra inputs are not permitted' (not v1 "
+        "'extra fields not permitted'). Never write mutually contradictory "
+        "tests (e.g. expecting extra keys to pass in one test and fail on "
+        "the same strict extra='forbid' model in another). "
         "Return ONLY the Python test code. "
-        "No explanations, no markdown fences, no extra text. "
-        "Test the behaviour the task asks for, "
-        "not the current code.",
+        "No explanations, no markdown fences, no extra text.",
         "Return only the pytest test file for this task.",
     ),
     "django": (
@@ -77,10 +87,10 @@ TEST_PROMPT_SPECS = {
         "that checks the expected behaviour described in the task. "
         "Only reference models, views, URLs, and fields that exist "
         "in the repository or diff. "
+        "Do NOT assert unrequested exact error strings unless explicitly "
+        "required by the task. "
         "Return ONLY the Python test code. "
-        "No explanations, no markdown fences, no extra text. "
-        "Test the behaviour the task asks for, "
-        "not the current code.",
+        "No explanations, no markdown fences, no extra text.",
         "Return only the Django test file for this task.",
     ),
     "vitest": (
@@ -91,10 +101,9 @@ TEST_PROMPT_SPECS = {
         "Only import packages present in package.json (if testing "
         "library/jsdom are not installed, test exported JS/JSX logic "
         "directly without DOM rendering). "
+        "Do NOT assert unrequested exact error wording. "
         "Return ONLY the JS/TS test code. "
-        "No explanations, no markdown fences, no extra text. "
-        "Test the behaviour the task asks for, "
-        "not the current code.",
+        "No explanations, no markdown fences, no extra text.",
         "Return only the Vitest test file for this task.",
     ),
     "jest": (
@@ -102,10 +111,9 @@ TEST_PROMPT_SPECS = {
         "Write a Jest test file using describe, test/it, and expect "
         "that checks the expected behaviour described in the task. "
         "Only import packages present in package.json. "
+        "Do NOT assert unrequested exact error wording. "
         "Return ONLY the JS/TS test code. "
-        "No explanations, no markdown fences, no extra text. "
-        "Test the behaviour the task asks for, "
-        "not the current code.",
+        "No explanations, no markdown fences, no extra text.",
         "Return only the Jest test file for this task.",
     ),
     "node": (
@@ -113,6 +121,7 @@ TEST_PROMPT_SPECS = {
         "Write a Node.js test file using 'node:test' and "
         "'node:assert/strict' that checks the expected behaviour "
         "described in the task. "
+        "Do NOT assert unrequested exact error wording. "
         "Return ONLY the JavaScript test code. "
         "No explanations, no markdown fences, no extra text.",
         "Return only the Node.js test file for this task.",
@@ -124,8 +133,15 @@ TEST_SYSTEM_PROMPT = TEST_PROMPT_SPECS["pytest"][0]
 
 def build_edit_system_prompt(profile=None):
     name = getattr(profile, "name", "python") if profile else "python"
+    runtime = getattr(profile, "runtime", "python") if profile else "python"
     role_label, sample_path = PROFILE_STACKS.get(
         name, PROFILE_STACKS["python"]
+    )
+    python_rule = (
+        "- For Pydantic v2, @model_validator(mode='after') MUST be an "
+        "instance method taking (self), never (cls).\n"
+        if runtime == "python"
+        else ""
     )
     return (
         f"You are an expert {role_label} developer. "
@@ -142,6 +158,9 @@ def build_edit_system_prompt(profile=None):
         "existing files (required for TRUNCATED files).\n"
         "- Use 'write' with full 'content' only for small, "
         "non-truncated existing files.\n"
+        f"{python_rule}"
+        "- Keep new and edited code clean and concise (skip verbose "
+        "filler comments) so multi-file JSON stays within token limits.\n"
         "- Never output unified diffs, markdown fences, or extra text."
     )
 
@@ -247,6 +266,7 @@ def build_test_prompt(
     repo_tree=None,
     profile=None,
     test_relpath=None,
+    regen_note=None,
 ):
     parts = [f"Task: {task_text}\n"]
     if repo_tree:
@@ -261,15 +281,19 @@ def build_test_prompt(
             "function/export names shown here, while asserting the behavior "
             f"requested in the task):\n{diff[:6000]}\n"
         )
+    if regen_note:
+        parts.append(
+            "Previous generated test failed due to test issues; rewrite it "
+            "cleanly avoiding brittle assertions or invalid assumptions:\n"
+            f"{regen_note[:1000]}\n"
+        )
     repo_paths = ", ".join(file["path"] for file in files)
     runtime = getattr(profile, "runtime", "python") if profile else "python"
     framework = (
         getattr(profile, "test_framework", "pytest") if profile else "pytest"
     )
     saved_as = test_relpath or (
-        "tests/test_autopr.py"
-        if runtime == "python"
-        else "test_autopr.test.js"
+        "test_autopr.py" if runtime == "python" else "test_autopr.test.js"
     )
 
     if runtime == "node":
@@ -289,7 +313,7 @@ def build_test_prompt(
     else:
         parts.append(
             f"Note: This test file will be saved at {saved_as} and runs "
-            "from the project root (which is on sys.path)."
+            "from the repository root (which is on sys.path and cwd)."
         )
         if repo_paths:
             parts.append(
@@ -298,9 +322,9 @@ def build_test_prompt(
         parts.append(
             "Prefer plain imports from the repository root using the exact "
             "module name shown above (e.g. `from <module> import ...`). "
-            "If you build a file path for open() or importlib, resolve it "
-            "from the repository root accurately. "
-            "Use the exact filenames shown above without altering them."
+            "When invoking CLI scripts or opening repository files, use paths "
+            "relative to the repository root (Path.cwd() / '<file>') matching "
+            f"{saved_as}; do not prepend 'tests/' unless the file is there."
         )
 
     footer = TEST_PROMPT_SPECS.get(framework, TEST_PROMPT_SPECS["pytest"])[1]
@@ -536,6 +560,8 @@ def _decode_first_edits_object(text):
     decoder = json.JSONDecoder()
     idx = 0
     last_exc = None
+    fallback_obj = None
+    outer_truncated = False
     while True:
         start = text.find("{", idx)
         if start == -1:
@@ -543,10 +569,22 @@ def _decode_first_edits_object(text):
         try:
             obj, _ = decoder.raw_decode(text, start)
             if isinstance(obj, dict):
-                return obj
+                if "edits" in obj:
+                    return obj
+                if fallback_obj is None:
+                    fallback_obj = obj
         except json.JSONDecodeError as exc:
+            if last_exc is None and '"edits"' in text[start : start + 40]:
+                outer_truncated = True
             last_exc = exc
         idx = start + 1
+    if outer_truncated and last_exc is not None:
+        raise ValueError(
+            "Invalid JSON from LLM: output was truncated before completing "
+            "'edits'."
+        ) from last_exc
+    if fallback_obj is not None:
+        return fallback_obj
     if last_exc is not None:
         raise ValueError(f"Invalid JSON from Groq: {last_exc}") from last_exc
     raise ValueError("Invalid JSON from Groq: no JSON object found.")
@@ -611,6 +649,19 @@ def ask_groq(task_text, files, model="openai/gpt-oss-120b"):
     }
 
 
+def _post_with_400_fallback(payload):
+    try:
+        return _post_groq(payload)
+    except requests.HTTPError as exc:
+        resp = getattr(exc, "response", None)
+        if resp is None or resp.status_code != 400:
+            raise
+        fallback = dict(payload)
+        fallback.pop("response_format", None)
+        fallback.pop("max_completion_tokens", None)
+        return _post_groq(fallback)
+
+
 def request_code_edits(
     task_text,
     files,
@@ -630,27 +681,27 @@ def request_code_edits(
             },
         ],
         "temperature": 0.2,
+        "max_completion_tokens": 8192,
         "response_format": {"type": "json_object"},
     }
-    try:
-        data = _post_groq(payload)
-    except requests.HTTPError as exc:
-        resp = getattr(exc, "response", None)
-        if resp is not None and resp.status_code == 400:
-            fallback_payload = dict(payload)
-            fallback_payload.pop("response_format", None)
-            data = _post_groq(fallback_payload)
-        else:
-            raise
-    content = data["choices"][0]["message"]["content"]
+    data = _post_with_400_fallback(payload)
+    choice = (data.get("choices") or [{}])[0]
+    content = (choice.get("message") or {}).get("content") or ""
+    finish_reason = choice.get("finish_reason")
     usage = data.get("usage", {})
     in_tok = usage.get("prompt_tokens", 0)
     out_tok = usage.get("completion_tokens", 0)
     try:
         edits = extract_edits(content)
     except ValueError as exc:
+        msg = (
+            "LLM output truncated at token limit before completing JSON "
+            "edits; keep files concise and avoid filler comments."
+            if finish_reason == "length"
+            else str(exc)
+        )
         raise GroqResponseError(
-            str(exc), input_tokens=in_tok, output_tokens=out_tok
+            msg, input_tokens=in_tok, output_tokens=out_tok
         ) from exc
     return {
         "edits": edits,
@@ -668,6 +719,7 @@ def generate_tests(
     model="openai/gpt-oss-120b",
     profile=None,
     test_relpath=None,
+    regen_note=None,
 ):
     runtime = getattr(profile, "runtime", "python") if profile else "python"
     payload = {
@@ -683,13 +735,16 @@ def generate_tests(
                     repo_tree=repo_tree,
                     profile=profile,
                     test_relpath=test_relpath,
+                    regen_note=regen_note,
                 ),
             },
         ],
         "temperature": 0.2,
+        "max_completion_tokens": 4096,
     }
-    data = _post_groq(payload)
-    content = data["choices"][0]["message"]["content"]
+    data = _post_with_400_fallback(payload)
+    choice = (data.get("choices") or [{}])[0]
+    content = (choice.get("message") or {}).get("content") or ""
     usage = data.get("usage", {})
     in_tok = usage.get("prompt_tokens", 0)
     out_tok = usage.get("completion_tokens", 0)
