@@ -47,7 +47,7 @@
 Every autonomous job runs asynchronously on Celery through six tracked stages:
 
 1. **Cloning (`cloning`):** Clones the target repository into an isolated job workspace (or checks out the existing PR branch for `@autopr` follow-up jobs).
-2. **Analyzing (`analyzing`):** Detects the runtime profile (or reads `.autopr.yml`), installs dependencies into an isolated volume if needed, and retrieves relevant source files by scanning the repository tree.
+2. **Analyzing (`analyzing`):** Detects the runtime profile (or reads `.autopr.yml`), sets up dependencies into an isolated per-job volume when a supported manifest or custom `install` command is configured, and retrieves relevant source files by scanning the repository tree.
 3. **Coding (`coding` / `retrying`):** Synthesizes structured file edits and tests using Groq (`openai/gpt-oss-120b`), then applies the patch locally.
 4. **Testing (`testing`):** Runs `pytest`, `manage.py test`, `vitest`, `jest`, or `node --test` inside an offline Docker container (`--network=none`). Failures reset the workspace and retry up to 3 attempts.
 5. **Pushing (`pushing`):** Pushes the verified branch to GitHub once tests pass.
@@ -85,6 +85,7 @@ PR Agent/
 ├── docs/                  # User Manual (Markdown, HTML, PDF) and UI screenshots
 ├── frontend/              # React + Vite SPA workspace & dashboard
 ├── docker-compose.yaml    # PostgreSQL 16 service definition
+├── Dockerfile.sandbox     # Legacy base Python sandbox Dockerfile
 ├── Dockerfile.sandbox.python
 ├── Dockerfile.sandbox.node
 ├── manage.py
@@ -124,14 +125,14 @@ pip install -r requirements-rag.txt
 
 ### 2. Environment Variables
 
-Create a `.env` file in the project root with the required configuration:
+Create a `.env` file in the project root with the variables below (if a `.env.example` template is present, copy it first with `Copy-Item .env.example .env` in PowerShell or `cp .env.example .env` on macOS/Linux):
 
 | Variable | Description | Example / Default |
 | --- | --- | --- |
 | `SECRET_KEY` | Django secret key | `change-me-in-production` |
 | `DEBUG` | Enable Django debug mode | `True` |
 | `ALLOWED_HOSTS` | Comma-separated allowed hostnames | `127.0.0.1,localhost` |
-| `DATABASE_URL` | PostgreSQL connection URL | `postgres://autopr:autopr_pass@localhost:5433/autopr` |
+| `DATABASE_URL` | PostgreSQL connection URL | `postgres://autopr:<password>@localhost:5433/autopr` |
 | `CELERY_BROKER_URL` | Redis broker URL for Celery | `redis://localhost:6379/0` |
 | `CELERY_RESULT_BACKEND` | Redis backend for task results | `redis://localhost:6379/0` |
 | `GITHUB_CLIENT_ID` | GitHub OAuth application Client ID | *(required)* |
@@ -139,7 +140,7 @@ Create a `.env` file in the project root with the required configuration:
 | `GITHUB_REDIRECT_URI` | GitHub OAuth callback URL | `http://localhost:8000/api/auth/github/callback/` |
 | `GITHUB_WEBHOOK_SECRET` | Secret used to verify `X-Hub-Signature-256` | *(required)* |
 | `TOKEN_ENCRYPTION_KEY` | Fernet key for encrypting stored GitHub tokens | *(required)* |
-| `WEBHOOK_BASE_URL` | Public base URL (e.g., ngrok) for GitHub webhooks | `https://your-domain.example` |
+| `WEBHOOK_BASE_URL` | Public ngrok/tunnel base URL for GitHub webhooks | `https://your-tunnel.ngrok-free.dev` |
 | `GROQ_API_KEY` | Groq API key for code/test synthesis and assistant | *(required)* |
 | `RAG_ENABLED` | Enable the AI Assistant Q&A endpoint | `True` |
 
@@ -174,18 +175,27 @@ cd ..
 
 ### 6. Run the Application
 
-Start the Django server, Celery worker, and (optionally) the Vite dev server in separate terminals:
+Start the Django server, a single Celery worker, and an `ngrok` tunnel (for GitHub webhooks) in separate terminals:
 
 ```bash
 # Terminal 1: Django backend API & built frontend
 python manage.py runserver
 
-# Terminal 2: Celery worker for autonomous jobs
-celery -A config worker -l info
+# Terminal 2: Single Celery worker (use --pool=solo on Windows to avoid prefork PermissionError)
+celery -A config worker -l info --pool=solo
 
-# Terminal 3 (optional, for frontend development with HMR at /static/)
+# Terminal 3: Expose localhost:8000 for GitHub webhooks (@autopr comments & PR sync)
+ngrok http 8000
+
+# Terminal 4 (optional, for frontend development with HMR at /static/)
 cd frontend && npm run dev
 ```
+
+After starting `ngrok`, copy its HTTPS forwarding URL into `WEBHOOK_BASE_URL` in `.env` (and add the host to `ALLOWED_HOSTS` if needed), then restart Django and re-sync your repositories so GitHub webhooks register against the active tunnel.
+
+> **Important (GitHub OAuth):** Always open **`http://localhost:8000`** in your browser rather than `http://127.0.0.1:8000`. Using a different host than `GITHUB_REDIRECT_URI` (`localhost`) breaks the session cookie and causes a GitHub OAuth state mismatch.
+>
+> **Windows Celery Note:** Run only **one** worker process with `--pool=solo` on Windows; Celery's default `prefork` pool is unsupported on Windows and fails with `PermissionError`. On macOS/Linux, `celery -A config worker -l info` can be used.
 
 *(Optional)* If `RAG_ENABLED=True`, build the Chroma vector index for the AutoPR Assistant:
 
@@ -235,9 +245,9 @@ env:
 # Run Django backend unit tests
 python manage.py test
 
-# Lint and format check (Python)
-ruff check .
-black --check .
+# Lint and format check (Python — scoped to apps/ and config/ to skip workspaces/)
+ruff check apps config
+black --check apps config
 
 # Lint frontend
 cd frontend && npm run lint
@@ -250,3 +260,4 @@ cd frontend && npm run lint
 - **[User Manual (Markdown)](docs/USER_MANUAL.md)** — Full step-by-step guide with screenshots
 - **[User Manual (HTML)](docs/USER_MANUAL.html)** — Printable single-page documentation with sidebar navigation
 - **[User Manual (PDF)](docs/AutoPR_User_Manual.pdf)** — 17-page formatted PDF guide ready to share
+- **[Definition of Done (Markdown)](docs/DEFINITION_OF_DONE.md)** | **[PDF](docs/AutoPR_Definition_of_Done.pdf)** — Completion criteria across Coded, Tested, Reviewed, and Documented gates
