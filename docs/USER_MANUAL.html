@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoPR User Manual</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f9fafb;
+      --text: #1f2937;
+      --muted: #4b5563;
+      --heading: #111827;
+      --border: #e5e7eb;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f3f4f6;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      color: var(--text);
+      background-color: var(--bg);
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      color: var(--heading);
+      text-decoration: none;
+    }
+
+    .topbar-sub {
+      font-weight: 400;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .print-btn {
+      background: #ffffff;
+      color: var(--heading);
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .print-btn:hover {
+      background: var(--surface);
+    }
+
+    .layout {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 40px;
+      padding: 32px 24px 72px;
+      align-items: start;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 76px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 16px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+    }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin: 0 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc li {
+      margin: 2px 0;
+    }
+
+    .toc a {
+      display: block;
+      padding: 5px 8px;
+      border-radius: 5px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .toc a:hover {
+      background: #eef2ff;
+      color: var(--accent);
+    }
+
+    .toc .toc-sub {
+      padding-left: 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    main {
+      max-width: 820px;
+      min-width: 0;
+    }
+
+    .doc-header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 32px;
+    }
+
+    h1 {
+      font-size: 32px;
+      line-height: 1.25;
+      color: var(--heading);
+      margin: 0 0 10px;
+    }
+
+    .lead {
+      font-size: 17px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    h2 {
+      font-size: 24px;
+      line-height: 1.3;
+      color: var(--heading);
+      margin: 44px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 76px;
+    }
+
+    h3 {
+      font-size: 18px;
+      line-height: 1.35;
+      color: var(--heading);
+      margin: 26px 0 10px;
+      scroll-margin-top: 76px;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    ul, ol {
+      margin: 0 0 16px;
+      padding-left: 24px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    strong {
+      color: var(--heading);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--heading);
+    }
+
+    pre {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13.5px;
+      line-height: 1.5;
+      margin: 0 0 18px;
+    }
+
+    pre code {
+      background: transparent;
+      padding: 0;
+    }
+
+    figure {
+      margin: 20px 0 24px;
+      padding: 0;
+    }
+
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: #ffffff;
+    }
+
+    figcaption {
+      margin-top: 8px;
+      font-size: 13.5px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .callout {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      padding: 14px 18px;
+      border-radius: 0 6px 6px 0;
+      margin: 18px 0 22px;
+      font-size: 15px;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      color: var(--heading);
+      margin-bottom: 6px;
+    }
+
+    .callout ul {
+      margin-bottom: 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0 24px;
+      font-size: 14.5px;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface);
+      font-weight: 600;
+      color: var(--heading);
+    }
+
+    .doc-footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .print-toc {
+      display: none;
+    }
+
+    @media (max-width: 920px) {
+      .layout {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .sidebar {
+        position: static;
+        max-height: none;
+      }
+    }
+
+    @page {
+      size: A4;
+      margin: 16mm 15mm 18mm 15mm;
+    }
+
+    @media print {
+      body {
+        font-size: 10.5pt;
+        line-height: 1.55;
+      }
+      .topbar, .sidebar {
+        display: none;
+      }
+      .layout {
+        display: block;
+        padding: 0;
+        max-width: 100%;
+      }
+      main {
+        max-width: 100%;
+      }
+      .doc-header {
+        margin-bottom: 18px;
+        padding-bottom: 14px;
+      }
+      h1 {
+        font-size: 24pt;
+      }
+      h2 {
+        font-size: 14.5pt;
+        margin: 20px 0 8px;
+        padding-bottom: 5px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      h3 {
+        font-size: 11.5pt;
+        margin: 14px 0 6px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      h2 + p, h3 + p {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      .print-toc {
+        display: block;
+        background: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 6px;
+        padding: 12px 16px;
+        margin: 0 0 22px;
+        break-inside: avoid;
+      }
+      .print-toc-title {
+        font-size: 10pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #4b5563;
+        margin: 0 0 8px;
+      }
+      .print-toc ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        columns: 2;
+        column-gap: 24px;
+        font-size: 9.5pt;
+      }
+      .print-toc li {
+        margin: 0 0 4px;
+        break-inside: avoid;
+      }
+      .print-toc a {
+        color: #1f2937;
+        text-decoration: none;
+      }
+      figure {
+        margin: 12px 0 16px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      figure img {
+        max-height: 360px;
+        width: auto;
+        max-width: 100%;
+        margin: 0 auto;
+      }
+      figcaption {
+        font-size: 9pt;
+        margin-top: 5px;
+      }
+      .callout, table, tr, pre {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      table {
+        font-size: 9.5pt;
+      }
+      pre {
+        font-size: 9pt;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="topbar-brand" href="#top">
+      <span>AutoPR</span>
+      <span class="topbar-sub">User Manual &amp; End-User Guide</span>
+    </a>
+    <button type="button" class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  </header>
+
+  <div id="top" class="layout">
+    <aside class="sidebar" aria-label="Table of Contents">
+      <div class="sidebar-title">Contents</div>
+      <ul class="toc">
+        <li><a href="#overview">1. Overview</a></li>
+        <li><a href="#step-1">2. Step 1: Sign In with GitHub</a></li>
+        <li><a href="#step-2">3. Step 2: Navigate the Dashboard</a></li>
+        <li><a href="#step-3">4. Step 3: Sync &amp; Enable Repos</a></li>
+        <li><a href="#step-4">5. Step 4: Create a Job</a></li>
+        <li><a class="toc-sub" href="#step-4a">Option A: From a GitHub Issue</a></li>
+        <li><a class="toc-sub" href="#step-4b">Option B: Custom Task Prompt</a></li>
+        <li><a class="toc-sub" href="#step-4c">Review &amp; Launch Job</a></li>
+        <li><a href="#step-5">6. Step 5: Track Live Execution</a></li>
+        <li><a class="toc-sub" href="#step-5a">Jobs Queue &amp; Audit Log</a></li>
+        <li><a class="toc-sub" href="#step-5b">Live Console &amp; Pipeline</a></li>
+        <li><a class="toc-sub" href="#step-5c">Cost &amp; Retry Attempts</a></li>
+        <li><a href="#step-6">7. Step 6: Inspect Code Diffs</a></li>
+        <li><a href="#step-7">8. Step 7: Pull Requests &amp; @autopr</a></li>
+        <li><a class="toc-sub" href="#step-7a">Pull Requests List</a></li>
+        <li><a class="toc-sub" href="#step-7b">Pull Request Overview</a></li>
+        <li><a class="toc-sub" href="#step-7c">Follow-Ups with @autopr</a></li>
+        <li><a href="#step-8">9. Step 8: Billing &amp; Usage</a></li>
+        <li><a href="#step-9">10. Step 9: Account Settings</a></li>
+        <li><a href="#step-10">11. Step 10: AutoPR Assistant</a></li>
+        <li><a href="#config">12. Optional .autopr.yml</a></li>
+        <li><a href="#troubleshooting">13. Troubleshooting &amp; FAQ</a></li>
+      </ul>
+    </aside>
+
+    <main>
+      <div class="doc-header">
+        <h1>AutoPR User Manual</h1>
+        <p class="lead">
+          A step-by-step guide to connecting your GitHub repositories, running autonomous coding jobs, reviewing verified code diffs, and managing Pull Requests.
+        </p>
+      </div>
+
+      <nav class="print-toc" aria-label="Printable Table of Contents">
+        <div class="print-toc-title">Table of Contents</div>
+        <ul>
+          <li><a href="#overview">1. How AutoPR Works (Overview)</a></li>
+          <li><a href="#step-1">2. Step 1: Sign In and Connect Your GitHub Account</a></li>
+          <li><a href="#step-2">3. Step 2: Navigate the Dashboard</a></li>
+          <li><a href="#step-3">4. Step 3: Sync and Enable Repositories</a></li>
+          <li><a href="#step-4">5. Step 4: Create an AutoPR Job</a></li>
+          <li><a href="#step-5">6. Step 5: Track Jobs and Live Execution</a></li>
+          <li><a href="#step-6">7. Step 6: Inspect Code Changes in Code Diffs</a></li>
+          <li><a href="#step-7">8. Step 7: Review Pull Requests &amp; @autopr</a></li>
+          <li><a href="#step-8">9. Step 8: View Billing, Credits, and Usage</a></li>
+          <li><a href="#step-9">10. Step 9: Manage Settings &amp; GitHub OAuth</a></li>
+          <li><a href="#step-10">11. Step 10: Ask the AutoPR Assistant</a></li>
+          <li><a href="#config">12. Optional Repository Configuration (.autopr.yml)</a></li>
+          <li><a href="#troubleshooting">13. Troubleshooting &amp; FAQ</a></li>
+        </ul>
+      </nav>
+
+      <section id="overview">
+        <h2>1. How AutoPR Works (Overview)</h2>
+        <p>
+          <strong>AutoPR</strong> is an AI developer assistant for GitHub. You select an open GitHub issue or write a plain-English task, and AutoPR automatically updates the code, verifies tests inside an isolated Docker container, and opens a GitHub Pull Request only after tests pass.
+        </p>
+        <ol>
+          <li><strong>Choose a task:</strong> Pick an open GitHub issue from a synced repository or describe a custom task in plain English.</li>
+          <li><strong>Clone and analyze:</strong> AutoPR clones your repository, detects the stack (Python, Django, FastAPI, Node.js, React, Vue, or Angular), and retrieves relevant source files.</li>
+          <li><strong>Generate code edits:</strong> The AI creates minimal code edits and tests for your task.</li>
+          <li><strong>Test in an isolated Docker sandbox:</strong> Tests execute inside a disposable container with external network access disabled (<code>--network=none</code>). If tests fail, AutoPR retries automatically up to <strong>3 attempts</strong>.</li>
+          <li><strong>Open a Pull Request:</strong> AutoPR pushes a branch and opens a GitHub Pull Request only after tests pass. If all attempts fail, no branch or PR is created.</li>
+        </ol>
+
+        <div class="callout">
+          <div class="callout-title">Built-In Safeguards</div>
+          <ul>
+            <li>Every job has a strict <strong>$1.00 maximum cost cap</strong> checked before each AI attempt.</li>
+            <li>Only <strong>one active job per repository</strong> runs at a time to prevent conflicting changes.</li>
+            <li>Opening a new GitHub issue does <strong>not</strong> start a job automatically—you choose when to run AutoPR.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="step-1">
+        <h2>2. Step 1: Sign In and Connect Your GitHub Account</h2>
+        <p>Start by connecting your GitHub account using GitHub OAuth.</p>
+
+        <figure>
+          <img src="screenshots/01-landing-page.png" alt="AutoPR homepage showing Log in and Connect GitHub Repository buttons" />
+          <figcaption>Figure 1: AutoPR homepage with the Log in and Connect GitHub Repository buttons.</figcaption>
+        </figure>
+
+        <ol>
+          <li>Open AutoPR in your browser.</li>
+          <li>Click <strong>Log in</strong> in the top-right corner or <strong>Connect GitHub Repository</strong> in the center of the page.</li>
+          <li>On GitHub, review the requested scopes (<code>read:user</code>, <code>user:email</code>, <code>repo</code>, <code>admin:repo_hook</code>) and click <strong>Authorize</strong>.</li>
+          <li>After authorizing, you are automatically signed in and redirected to the <strong>Dashboard</strong>.</li>
+        </ol>
+      </section>
+
+      <section id="step-2">
+        <h2>3. Step 2: Navigate the Dashboard</h2>
+        <p>
+          The <strong>Engineering Analytics Dashboard</strong> displays your overall job performance, repository health, execution speed, and token spending in one place.
+        </p>
+
+        <figure>
+          <img src="screenshots/02-dashboard-analytics.png" alt="Engineering Analytics Dashboard showing KPI cards and job distribution chart" />
+          <figcaption>Figure 2: Engineering Analytics Dashboard with KPI cards, distribution chart, and top navigation bar.</figcaption>
+        </figure>
+
+        <h3>Top Navigation Bar</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Menu Item</th>
+              <th>What It Does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Dashboard</strong></td>
+              <td>View PR success rates, daily/monthly job charts, repository quality, and AI telemetry.</td>
+            </tr>
+            <tr>
+              <td><strong>Repositories</strong></td>
+              <td>Sync your GitHub repositories, switch repos ON or OFF, and open GitHub issues.</td>
+            </tr>
+            <tr>
+              <td><strong>Jobs</strong></td>
+              <td>Track running, finished, and failed jobs across all repositories.</td>
+            </tr>
+            <tr>
+              <td><strong>Console</strong></td>
+              <td>Watch live execution stages and terminal logs for the active or most recent job.</td>
+            </tr>
+            <tr>
+              <td><strong>Code Diffs</strong></td>
+              <td>Inspect file-by-file unified patches created by AutoPR.</td>
+            </tr>
+            <tr>
+              <td><strong>Pull Requests</strong></td>
+              <td>Review opened/merged Pull Requests and track <code>@autopr</code> follow-up comments.</td>
+            </tr>
+            <tr>
+              <td><strong>Billing</strong></td>
+              <td>View your plan limits, credit balance, and per-job spending history.</td>
+            </tr>
+            <tr>
+              <td><strong>Settings</strong></td>
+              <td>Check GitHub OAuth status, disconnect your GitHub account, or ping API health.</td>
+            </tr>
+            <tr>
+              <td><strong>+ New Job</strong></td>
+              <td>Open the plain-English task dialog from anywhere in the workspace.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p>
+          Use the sub-tabs (<strong>PR Insights</strong>, <strong>Repo Quality</strong>, <strong>LLM &amp; Latency</strong>) to focus on specific metrics, or use the chart controls (<strong>Cols / Curve</strong>, <strong>M / D</strong>, <strong># / %</strong>, and the status dropdown) to customize the chart view.
+        </p>
+      </section>
+
+      <section id="step-3">
+        <h2>4. Step 3: Sync and Enable Repositories</h2>
+        <p>
+          Before dispatching a job, sync your GitHub repositories and ensure the target repository is switched <strong>ON</strong>.
+        </p>
+
+        <figure>
+          <img src="screenshots/03-repositories.png" alt="GitHub Repositories screen with Sync Repositories button and ON/OFF switches" />
+          <figcaption>Figure 3: GitHub Repositories page showing Sync Repositories, filters, and per-repo ON/OFF toggles.</figcaption>
+        </figure>
+
+        <ol>
+          <li>Click <strong>Repositories</strong> in the top navigation bar.</li>
+          <li>Click <strong>Sync Repositories</strong> in the top-right corner to import your public and private GitHub repositories.</li>
+          <li>Use the search box or filter tabs (<strong>All</strong>, <strong>ON</strong>, <strong>OFF</strong>, <strong>Public</strong>, <strong>Private</strong>) to locate a repository.</li>
+          <li>Check the toggle switch on each repository card:
+            <ul>
+              <li><strong>ON (Green):</strong> AutoPR can run jobs and respond to <code>@autopr</code> comments on this repository.</li>
+              <li><strong>OFF (Gray):</strong> Jobs are blocked until you turn the switch back ON.</li>
+            </ul>
+          </li>
+          <li>Click <strong>Issues</strong> on a repository card to pick an open GitHub issue, or click <strong>Task</strong> to write a custom task directly.</li>
+        </ol>
+      </section>
+
+      <section id="step-4">
+        <h2>5. Step 4: Create an AutoPR Job</h2>
+        <p>You can create a job either from an existing GitHub issue or by writing a custom prompt.</p>
+
+        <h3 id="step-4a">Option A: Solve an Open GitHub Issue</h3>
+        <figure>
+          <img src="screenshots/04-repo-issues.png" alt="Select an Issue to Resolve view showing open GitHub issues and Solve with AutoPR buttons" />
+          <figcaption>Figure 4: Selecting an open GitHub issue with search, label filters, and Solve with AutoPR.</figcaption>
+        </figure>
+        <ol>
+          <li>From <strong>Repositories</strong>, click <strong>Issues</strong> on the repository you want to work on.</li>
+          <li>Search by issue number, title, or author, or filter by labels (such as <code>bug</code> or <code>enhancement</code>).</li>
+          <li>Click <strong>Refresh Issues</strong> if you recently added a new issue on GitHub.</li>
+          <li>Click <strong>Solve with AutoPR</strong> next to the issue you want resolved.</li>
+        </ol>
+
+        <h3 id="step-4b">Option B: Write a Custom Task in Plain English</h3>
+        <figure>
+          <img src="screenshots/06-custom-task-modal.png" alt="Describe Plain English Task modal dialog" />
+          <figcaption>Figure 5: Describe Plain English Task modal opened from the + New Job button.</figcaption>
+        </figure>
+        <ol>
+          <li>Click <strong>+ New Job</strong> in the top navigation bar (or <strong>Custom Prompt Task</strong> / <strong>Describe Custom Task</strong>).</li>
+          <li>Choose your <strong>Target Repository</strong> from the dropdown.</li>
+          <li>Enter a concise <strong>Task Title / Objective</strong>.</li>
+          <li>Describe the requested behavior, relevant files, and expected tests in <strong>Task Instructions &amp; Reproduction Context</strong>.</li>
+          <li>Click <strong>Proceed to Runner Config</strong>.</li>
+        </ol>
+
+        <h3 id="step-4c">Review and Launch the Job</h3>
+        <figure>
+          <img src="screenshots/05-configure-job.png" alt="Configure AI PR Dispatch page with Pre-Flight Run Profile" />
+          <figcaption>Figure 6: Configure AI PR Dispatch screen showing task fields and Pre-Flight Run Profile.</figcaption>
+        </figure>
+        <ol>
+          <li>Confirm the <strong>Target Repository</strong>. If it is currently OFF, click <strong>Turn Repo ON</strong> in the warning banner.</li>
+          <li>If writing a custom task from scratch, you can optionally click a <strong>Quick task template</strong> to populate common instructions.</li>
+          <li>Review the <strong>Pre-Flight Run Profile</strong> on the right (Repository, Base Branch, and <strong>$1.00 Max</strong> cost ceiling).</li>
+          <li>Click <strong>Run AutoPR Job</strong> to start execution and open the Live Execution Console.</li>
+        </ol>
+      </section>
+
+      <section id="step-5">
+        <h2>6. Step 5: Track Jobs and Live Execution</h2>
+
+        <h3 id="step-5a">Jobs Queue and Audit Log</h3>
+        <p>Click <strong>Jobs</strong> in the top navigation bar to view all active and past jobs.</p>
+        <figure>
+          <img src="screenshots/07-jobs-queue.png" alt="Jobs Queue & Audit Log table showing status badges, costs, attempts, and actions" />
+          <figcaption>Figure 7: Jobs Queue &amp; Audit Log with status filter pills, search, and row actions.</figcaption>
+        </figure>
+        <ul>
+          <li>Filter jobs by <strong>All</strong>, <strong>Running</strong>, <strong>Testing</strong>, <strong>Done</strong>, or <strong>Failed</strong>, or search by job ID, repository, task, or branch.</li>
+          <li>Use the action buttons on each row: <strong>Cancel</strong> (stops a running job), <strong>PR</strong> (opens the linked Pull Request), <strong>Diff</strong> (views the patch), or <strong>Console</strong> (opens live logs).</li>
+        </ul>
+
+        <h3 id="step-5b">Live Execution Console and 6-Stage Pipeline</h3>
+        <figure>
+          <img src="screenshots/08-job-live-console.png" alt="Live Execution Console showing 6-stage pipeline and terminal output" />
+          <figcaption>Figure 8: Live Execution Console showing the 6-stage pipeline tracker and worker terminal logs.</figcaption>
+        </figure>
+        <ol>
+          <li>The <strong>Execution Pipeline</strong> tracks progress across six steps: <strong>01 Repo Cloned</strong>, <strong>02 Retrieve Files</strong>, <strong>03 Code Patch</strong>, <strong>04 Docker Tests</strong>, <strong>05 Git Push</strong>, and <strong>06 Deliver PR</strong>.</li>
+          <li>The terminal displays real-time events. Filter lines with <strong>All</strong>, <strong>Setup</strong>, <strong>Git</strong>, <strong>LLM</strong>, or <strong>Tests</strong>, or search inside logs.</li>
+          <li>Use <strong>Auto-scroll</strong> to follow new lines, <strong>Copy</strong> to copy the full log, and <strong>Pause Poll</strong> or <strong>Cancel Job</strong> while a job is running.</li>
+          <li>When finished, click <strong>View PR #...</strong> or <strong>Inspect Code Diff</strong>.</li>
+        </ol>
+
+        <h3 id="step-5c">Cost, Tokens, and Retry Attempts</h3>
+        <figure>
+          <img src="screenshots/09-job-cost-attempts.png" alt="Cost & Attempts tab showing prompt tokens, completion tokens, budget cap bar, and per-attempt cost breakdown" />
+          <figcaption>Figure 9: Cost &amp; Attempts tab showing token counts, budget cap progress, and per-attempt breakdown.</figcaption>
+        </figure>
+        <p>
+          Open the <strong>Cost &amp; Attempts</strong> tab to inspect prompt tokens, completion tokens, attempts used (out of 3), percentage of the <strong>$1.00 Max Limit</strong> consumed, and the individual outcome (<code>PASSED</code> or <code>FAILED</code>) and cost of every AI call.
+        </p>
+      </section>
+
+      <section id="step-6">
+        <h2>7. Step 6: Inspect Code Changes in Code Diffs</h2>
+        <p>
+          Click <strong>Code Diffs</strong> in the top navigation bar (or <strong>Open in Diffs Explorer</strong> from a job) to examine unified patches across all changed files.
+        </p>
+
+        <figure>
+          <img src="screenshots/10-code-diffs-explorer.png" alt="Code Diffs & Patch Explorer showing syntax-highlighted diff and right-hand job switcher" />
+          <figcaption>Figure 10: Code Diffs &amp; Patch Explorer with multi-file pills, unified diff lines, and linked PR sidebar.</figcaption>
+        </figure>
+
+        <ul>
+          <li><strong>File Selection:</strong> Click <strong>All files</strong> or an individual filename pill (showing <code>+added</code> and <code>-deleted</code> line counts) to focus on one file.</li>
+          <li><strong>Display Controls:</strong> Collapse/expand files by clicking their header bar, toggle <strong>Wrap</strong> for long lines, or click <strong>Copy Full Diff</strong> (or the per-file copy icon).</li>
+          <li><strong>Job &amp; PR Switcher (Right Panel):</strong> View the linked Pull Request summary card at the top, or switch between other jobs using the <strong>With Diff</strong>, <strong>PR Opened</strong>, and <strong>All Jobs</strong> tabs.</li>
+        </ul>
+      </section>
+
+      <section id="step-7">
+        <h2>8. Step 7: Review Pull Requests and Request Follow-Up Changes (<code>@autopr</code>)</h2>
+
+        <h3 id="step-7a">Pull Requests List</h3>
+        <figure>
+          <img src="screenshots/11-pull-requests.png" alt="Pull Requests table with state filters and action buttons" />
+          <figcaption>Figure 11: Pull Requests list showing status badges, branches, and GitHub links.</figcaption>
+        </figure>
+        <p>
+          Click <strong>Pull Requests</strong> in the top navigation bar to see every PR opened by AutoPR. Filter by <strong>All</strong>, <strong>Open</strong>, <strong>Closed</strong>, or <strong>Merged</strong>, click <strong>Refresh</strong> to sync statuses from GitHub, or click <strong>Details</strong> / <strong>GitHub</strong>.
+        </p>
+
+        <h3 id="step-7b">Pull Request Details</h3>
+        <figure>
+          <img src="screenshots/12-pr-detail-overview.png" alt="Pull Request Detail Overview showing summary, metadata, and Open on GitHub button" />
+          <figcaption>Figure 12: Pull Request Detail Overview showing branch info, linked job, and PR summary.</figcaption>
+        </figure>
+        <p>
+          The <strong>Overview</strong> tab displays the PR number, status, linked AutoPR job, branch flow (<code>head -&gt; base</code>), generated Pull Request Summary, and an <strong>Open on GitHub</strong> button to review and merge on GitHub.
+        </p>
+
+        <h3 id="step-7c">Requesting Updates with <code>@autopr</code> Comments</h3>
+        <figure>
+          <img src="screenshots/13-pr-review-comments.png" alt="Review Comments tab showing @autopr helper example and recorded PR comments" />
+          <figcaption>Figure 13: Review Comments tab showing an @autopr comment request and AutoPR's follow-up reply.</figcaption>
+        </figure>
+        <ol>
+          <li>On GitHub, open an active Pull Request created by AutoPR.</li>
+          <li>Post a comment mentioning <code>@autopr</code> followed by clear instructions—for example:<br />
+            <code>@autopr please also add a test verifying async_retry_with_backoff raises ValueError for negative max_delay</code>
+          </li>
+          <li>AutoPR receives the webhook event, starts a follow-up job on the <strong>same PR branch</strong>, verifies tests inside Docker, and pushes the new commit directly to the Pull Request.</li>
+          <li>View the comment thread and AutoPR's confirmation inside the <strong>Review Comments</strong> tab (click <strong>Refresh Comments</strong> to update).</li>
+        </ol>
+
+        <div class="callout">
+          <div class="callout-title">Rules for <code>@autopr</code> Follow-Up Comments</div>
+          <ul>
+            <li>The Pull Request must be <strong>Open</strong> and its repository must be turned <strong>ON</strong> in AutoPR.</li>
+            <li>Include clear instructions after <code>@autopr</code> (mentions with no instructions are ignored).</li>
+            <li>Wait if another job is already running on the same repository before posting a new <code>@autopr</code> request.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="step-8">
+        <h2>9. Step 8: View Billing, Credits, and Usage History</h2>
+        <p>
+          Click <strong>Billing</strong> in the top navigation bar to check your plan limits, available credit balance, and itemized spending per job.
+        </p>
+
+        <figure>
+          <img src="screenshots/14-billing-usage.png" alt="Billing, Credits & Usage screen showing plan limits, balance, and usage table" />
+          <figcaption>Figure 14: Billing, Credits &amp; Usage screen with Plan &amp; Credit Balance and Itemized Usage History.</figcaption>
+        </figure>
+
+        <ul>
+          <li><strong>Plan &amp; Credit Balance:</strong> Shows your current plan name, remaining credit balance, current billing period dates, and daily/concurrent job limits.</li>
+          <li><strong>Itemized Usage History:</strong> Filter records with <strong>All Time</strong>, <strong>7 Days</strong>, <strong>30 Days</strong>, or a custom <strong>From / To</strong> date range. Each row links directly to the job's <strong>Diff</strong> and <strong>Logs</strong>.</li>
+        </ul>
+
+        <h3>Available Plans</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Plan</th>
+              <th>Monthly</th>
+              <th>Annual (20% Off)</th>
+              <th>Included Features</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Hobby / Open Source</strong></td>
+              <td>$0 / forever</td>
+              <td>$0 / forever</td>
+              <td>10 PRs/month, Bring Your Own Grok API Key, Standard Docker Sandbox</td>
+            </tr>
+            <tr>
+              <td><strong>Pro Developer</strong></td>
+              <td>$29 / month</td>
+              <td>$23 / month</td>
+              <td>100 Autonomous PRs/month, Hosted Access, <code>@autopr</code> Comment Fixes, 3 Concurrent Runners</td>
+            </tr>
+            <tr>
+              <td><strong>Team &amp; Enterprise</strong></td>
+              <td>$99 / month</td>
+              <td>$79 / month</td>
+              <td>Unlimited PR Deliveries, Self-Hosted Docker Runners, Slack/Discord Webhooks, Dedicated SLA</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="step-9">
+        <h2>10. Step 9: Manage Settings and Disconnect GitHub</h2>
+        <p>
+          Click <strong>Settings</strong> in the top navigation bar (or the profile icon next to <strong>+ New Job</strong>) to review your GitHub connection and server health.
+        </p>
+
+        <figure>
+          <img src="screenshots/15-settings.png" alt="Settings & Integrations screen showing GitHub OAuth status and DRF health" />
+          <figcaption>Figure 15: Settings &amp; Integrations page showing GitHub OAuth connection, API URL, and DRF health.</figcaption>
+        </figure>
+
+        <ul>
+          <li><strong>Connected Account:</strong> Displays your GitHub username, email, and granted OAuth scopes. Click <strong>Disconnect GitHub</strong> at any time to remove your stored GitHub token and sign out.</li>
+          <li><strong>Backend API Configuration:</strong> Shows the API endpoint URL with a quick <strong>Copy</strong> button.</li>
+          <li><strong>DRF Infrastructure Health:</strong> Click <strong>Ping Health</strong> to confirm the backend service is <strong>Online (200 OK)</strong> and view total billed records and spend.</li>
+        </ul>
+      </section>
+
+      <section id="step-10">
+        <h2>11. Step 10: Ask the Built-In AutoPR Assistant</h2>
+        <p>
+          Need quick answers while working in AutoPR? Click <strong>Ask AutoPR</strong> in the bottom-right corner of any page.
+        </p>
+
+        <figure>
+          <img src="screenshots/16-autopr-assistant.png" alt="AutoPR Assistant chat drawer showing a question and answer" />
+          <figcaption>Figure 16: AutoPR Assistant chat drawer opened from the bottom-right launcher button.</figcaption>
+        </figure>
+
+        <ol>
+          <li>Ensure you are signed in with GitHub.</li>
+          <li>Click <strong>Ask AutoPR</strong> in the bottom-right corner to open the chat drawer.</li>
+          <li>Select one of the <strong>Quick Questions</strong> or type any AutoPR-related question (about workflows, Docker security, billing, or error messages) and press Enter.</li>
+          <li>Use the reset icon in the chat header to clear history, or click <strong>Close Chat</strong> to minimize.</li>
+        </ol>
+      </section>
+
+      <section id="config">
+        <h2>12. Optional Repository Configuration (<code>.autopr.yml</code>)</h2>
+        <p>
+          AutoPR automatically detects Python, Django, FastAPI, Node.js, React, Vue, and Angular projects (including monorepo subfolders like <code>backend/</code> or <code>frontend/</code>). If your project needs custom setup or test commands, place an optional <code>.autopr.yml</code> or <code>.autopr.yaml</code> file in the repository root:
+        </p>
+        <pre><code>runtime: python          # "python" or "node"
+subdir: backend          # Monorepo subfolder (optional)
+install: pip install -r requirements-dev.txt
+test: pytest -q
+memory: 1g               # Allowed: 512m, 1g, 1536m, 2g
+timeout: 180             # Seconds (30 to 600)
+env:
+  APP_ENV: test</code></pre>
+      </section>
+
+      <section id="troubleshooting">
+        <h2>13. Troubleshooting &amp; Frequently Asked Questions</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Message or Situation</th>
+              <th>Cause</th>
+              <th>What to Do</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Repository is turned OFF</strong></td>
+              <td>The repository toggle in Repositories is set to OFF.</td>
+              <td>Switch the repository <strong>ON</strong> in <strong>Repositories</strong> or click <strong>Turn Repo ON</strong> on the job creation page.</td>
+            </tr>
+            <tr>
+              <td><strong>A job is already running for this repository</strong></td>
+              <td>AutoPR runs at most 1 active job per repository at a time.</td>
+              <td>Wait for the active job to complete, or click <strong>Cancel</strong> in <strong>Jobs</strong> or <strong>Console</strong>.</td>
+            </tr>
+            <tr>
+              <td><strong>429 / Rate limit error</strong></td>
+              <td>The Groq AI API request or token rate limit was reached.</td>
+              <td>AutoPR automatically retries 429 responses up to 3 times. If it still stops, wait 2–5 minutes and try again.</td>
+            </tr>
+            <tr>
+              <td><strong>Corrupt patch or edit-apply error</strong></td>
+              <td>The AI produced an edit snippet that did not match the file cleanly.</td>
+              <td>This is a temporary AI formatting issue, not a bug in your code. AutoPR resets the workspace and retries up to 3 attempts automatically.</td>
+            </tr>
+            <tr>
+              <td><strong>Test failure or import error in Docker</strong></td>
+              <td>Tests failed inside the offline Docker container (<code>--network=none</code>).</td>
+              <td>Check the <strong>Tests</strong> filter in <strong>Live Console</strong> and verify all required dependencies are declared in <code>requirements.txt</code>, <code>pyproject.toml</code>, or <code>package.json</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Cost cap reached</strong></td>
+              <td>The job hit the built-in <strong>$1.00</strong> maximum cost limit.</td>
+              <td>Execution halts automatically to protect credits. Split very large tasks into smaller, focused jobs.</td>
+            </tr>
+            <tr>
+              <td><strong>Opening a GitHub issue did not trigger a job</strong></td>
+              <td>AutoPR requires manual selection for new issues.</td>
+              <td>Open <strong>Repositories &rarr; Issues</strong> and click <strong>Solve with AutoPR</strong>. Only <code>@autopr</code> comments on open AutoPR PRs run automatically.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer class="doc-footer">
+        AutoPR End-User Manual &bull; Generated directly from the AutoPR application workspace.
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoPR — Definition of Done</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f9fafb;
+      --text: #1f2937;
+      --muted: #4b5563;
+      --heading: #111827;
+      --border: #e5e7eb;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --code-bg: #f3f4f6;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 15.5px;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .topbar-brand {
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--heading);
+    }
+
+    .topbar-sub {
+      font-weight: 400;
+      font-size: 14px;
+      color: var(--muted);
+      margin-left: 8px;
+    }
+
+    .print-btn {
+      background: #ffffff;
+      color: var(--heading);
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .print-btn:hover {
+      background: var(--surface);
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 36px 24px 64px;
+    }
+
+    .doc-header {
+      border-bottom: 2px solid var(--heading);
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+    }
+
+    .doc-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin: 0 0 6px;
+    }
+
+    h1 {
+      font-size: 30px;
+      line-height: 1.25;
+      color: var(--heading);
+      margin: 0 0 8px;
+    }
+
+    .lead {
+      font-size: 16px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    h2 {
+      font-size: 20px;
+      line-height: 1.3;
+      color: var(--heading);
+      margin: 30px 0 12px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    p {
+      margin: 0 0 12px;
+    }
+
+    ul, ol {
+      margin: 0 0 14px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    strong {
+      color: var(--heading);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 1.5px 5px;
+      border-radius: 4px;
+      color: var(--heading);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 22px;
+      font-size: 14px;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface);
+      font-weight: 600;
+      color: var(--heading);
+    }
+
+    .callout {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 0 6px 6px 0;
+      margin: 16px 0 20px;
+      font-size: 14.5px;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      color: var(--heading);
+      margin-bottom: 4px;
+    }
+
+    .checklist {
+      list-style: none;
+      padding: 14px 18px;
+      margin: 12px 0 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .checklist li:last-child {
+      margin-bottom: 0;
+    }
+
+    .box {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid #4b5563;
+      border-radius: 3px;
+      margin-top: 4px;
+      flex-shrink: 0;
+      background: #ffffff;
+    }
+
+    .doc-footer {
+      margin-top: 36px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    @page {
+      size: A4;
+      margin: 13mm 15mm 13mm 15mm;
+    }
+
+    @media print {
+      body {
+        font-size: 9.2pt;
+        line-height: 1.42;
+      }
+      .topbar {
+        display: none;
+      }
+      .container {
+        padding: 0;
+        max-width: 100%;
+      }
+      .doc-header {
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+      }
+      .doc-kicker {
+        font-size: 8.5pt;
+        margin-bottom: 3px;
+      }
+      h1 {
+        font-size: 20pt;
+        margin-bottom: 4px;
+      }
+      .lead {
+        font-size: 10pt;
+      }
+      h2 {
+        font-size: 12.5pt;
+        margin: 13px 0 6px;
+        padding-bottom: 3px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      p {
+        margin-bottom: 6px;
+      }
+      ul, ol {
+        margin-bottom: 8px;
+      }
+      li {
+        margin-bottom: 3.5px;
+      }
+      h2 + p, h2 + ul, h2 + ol {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      table, tr, .callout, .checklist {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      table {
+        font-size: 8.6pt;
+        margin: 8px 0 12px;
+      }
+      th, td {
+        padding: 5.5px 8px;
+      }
+      .callout {
+        padding: 9px 12px;
+        margin: 8px 0 10px;
+        font-size: 9pt;
+      }
+      .checklist {
+        padding: 10px 14px;
+        margin: 6px 0 0;
+      }
+      .checklist li {
+        margin-bottom: 6px;
+      }
+      .box {
+        width: 10px;
+        height: 10px;
+        margin-top: 3px;
+      }
+      .doc-footer {
+        margin-top: 16px;
+        padding-top: 8px;
+        font-size: 8.5pt;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <span class="topbar-brand">AutoPR</span>
+      <span class="topbar-sub">Definition of Done (DoD)</span>
+    </div>
+    <button type="button" class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  </header>
+
+  <main class="container">
+    <div class="doc-header">
+      <p class="doc-kicker">Engineering Quality Standard</p>
+      <h1>AutoPR — Definition of Done</h1>
+      <p class="lead">
+        Clear criteria defining when a task, feature, bug fix, or Pull Request in AutoPR counts as complete across four gates: <strong>Coded</strong>, <strong>Tested</strong>, <strong>Reviewed</strong>, and <strong>Documented</strong>.
+      </p>
+    </div>
+
+    <section>
+      <h2>Overview of Completion Gates</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 18%;">Gate</th>
+            <th style="width: 36%;">Core Requirement</th>
+            <th style="width: 46%;">How It Is Verified</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Coded</strong></td>
+            <td>Complete, minimal, standards-compliant implementation</td>
+            <td>Meets acceptance criteria; passes <code>ruff</code>, <code>black</code>, and <code>oxlint</code>; no hardcoded secrets or leftover debug logs</td>
+          </tr>
+          <tr>
+            <td><strong>2. Tested</strong></td>
+            <td>Automated tests written, executed, and passing</td>
+            <td><code>python manage.py test</code> passes; Docker sandbox tests pass (<code>--network=none</code>); <code>npm run build</code> succeeds</td>
+          </tr>
+          <tr>
+            <td><strong>3. Reviewed</strong></td>
+            <td>Code diff, security, and behavior verified</td>
+            <td>Full diff inspected; security &amp; cost caps intact; PR reviewed, comments resolved, and approved</td>
+          </tr>
+          <tr>
+            <td><strong>4. Documented</strong></td>
+            <td>User, developer, and code docs updated</td>
+            <td>Updated <code>README.md</code>, <code>docs/</code> manuals, <code>.env</code> docs, docstrings, and clear PR summary</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>1. Coded (Implementation Standards)</h2>
+      <p>A task is <strong>Coded</strong> only when the implementation is clean, minimal, and matches project conventions:</p>
+      <ul>
+        <li><strong>Acceptance Criteria Met:</strong> Every requirement from the GitHub issue or task prompt is implemented cleanly without unrelated edits.</li>
+        <li><strong>Clean, Minimal Code:</strong> No duplicated logic, dead code, commented-out blocks, or temporary debug output (<code>print()</code>, <code>console.log()</code>).</li>
+        <li><strong>Python Style (<code>pyproject.toml</code> &amp; <code>.pre-commit-config.yaml</code>):</strong> Adheres to PEP 8 with a <strong>79-character line limit</strong> targeting Python 3.12; passes <code>ruff check .</code> (<code>E</code>, <code>W</code>, <code>F</code>, <code>I</code>, <code>N</code>) and <code>black --check .</code>.</li>
+        <li><strong>Frontend Lint &amp; Build (<code>frontend/</code>):</strong> Passes <code>npm run lint</code> (<code>oxlint</code> React Hooks &amp; export rules) and builds cleanly with <code>npm run build</code> (<code>vite build</code>).</li>
+        <li><strong>Migrations &amp; Configuration:</strong> Model changes include committed Django migrations (<code>python manage.py makemigrations</code>); all credentials come from environment variables in <code>.env</code>, never hardcoded.</li>
+        <li><strong>Security &amp; Error Handling:</strong> Auth checks (<code>IsAuthenticated</code>, <code>IsJobOwner</code>), webhook HMAC verification (<code>X-Hub-Signature-256</code>), and external API/Docker timeout handling are intact.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>2. Tested (Verification Standards)</h2>
+      <p>A task is <strong>Tested</strong> only when automated checks verify both normal behavior and failure/edge cases:</p>
+      <ul>
+        <li><strong>Unit &amp; Regression Coverage:</strong> New behavior has unit tests covering valid inputs, invalid payloads, and edge cases; every bug fix includes a regression test.</li>
+        <li><strong>Backend Test Suite:</strong> Running <code>python manage.py test</code> executes and passes all relevant tests with zero skipped assertions.</li>
+        <li><strong>Isolated Docker Sandbox Verification:</strong> Test execution runs cleanly inside disposable containers (<code>autopr-sandbox-python:latest</code> or <code>autopr-sandbox-node:latest</code>) with external network disabled (<code>--network=none</code>), dropped capabilities (<code>--cap-drop=ALL</code>), and resource caps enforced.</li>
+        <li><strong>Multi-Stack &amp; Config Support:</strong> Auto-detected runtimes (Python, Django, FastAPI, Node.js, React, Vue, Angular) and optional <code>.autopr.yml</code> overrides continue to pass.</li>
+        <li><strong>Frontend Verification:</strong> Modified screens are verified in the browser (desktop and responsive views) with zero console errors and clean <code>npm run lint &amp;&amp; npm run build</code> output.</li>
+        <li><strong>Guardrail Verification:</strong> Retry handling (up to <code>3</code> attempts), job cancellation (<code>/api/jobs/&lt;id&gt;/cancel/</code>), and the <strong>$1.00</strong> cost cap behave reliably.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Reviewed (Code Review &amp; Quality Gate)</h2>
+      <p>A task is <strong>Reviewed</strong> only after the final diff and PR have been checked before merging:</p>
+      <ul>
+        <li><strong>Line-by-Line Self-Review:</strong> Author inspects the complete diff (via <code>git diff</code> or the AutoPR <strong>Code Diffs</strong> view) and confirms no unintended files (<code>.env</code>, <code>workspaces/</code>, <code>staticfiles/</code>) are included.</li>
+        <li><strong>Clear Pull Request Record:</strong> PR links the originating issue (e.g., <code>Fixes #14</code>), explains what changed and why, and lists exact test commands and results observed.</li>
+        <li><strong>Feedback &amp; <code>@autopr</code> Resolution:</strong> All reviewer questions or requested edits are resolved (including follow-up commits triggered via <code>@autopr</code> comments and verified in Docker).</li>
+        <li><strong>Security &amp; Quota Check:</strong> Encrypted GitHub tokens, branch-only write scope, repository <code>ON/OFF</code> toggles, and plan/billing limits remain strictly enforced.</li>
+        <li><strong>Final Approval:</strong> All required checks are green and the Pull Request is approved prior to merge.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Documented (Knowledge &amp; User Readiness)</h2>
+      <p>A task is <strong>Documented</strong> only when users and maintainers have accurate, up-to-date information:</p>
+      <ul>
+        <li><strong>Code Docstrings &amp; Comments:</strong> New public functions, classes, and non-obvious edge-case guards include concise docstrings or comments explaining <em>why</em>.</li>
+        <li><strong>Developer Documentation (<code>README.md</code>):</strong> New environment variables, packages (<code>requirements.txt</code>, <code>requirements-rag.txt</code>, <code>package.json</code>), commands, or API routes are added to <code>README.md</code>.</li>
+        <li><strong>End-User Documentation (<code>docs/</code>):</strong> Any change to UI workflows, settings, or user-visible behavior updates <code>docs/USER_MANUAL.md</code>, <code>docs/USER_MANUAL.html</code>, and <code>docs/AutoPR_User_Manual.pdf</code>.</li>
+        <li><strong>RAG Knowledge Base (<code>data/</code>):</strong> Changes to product limits, pricing, or error handling update the assistant knowledge base and Chroma index (<code>python manage.py build_rag_index</code>).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Autonomous Job Definition of Done (AutoPR Agent Runs)</h2>
+      <div class="callout">
+        <div class="callout-title">When an Autonomous AutoPR Job Counts as Complete</div>
+        An AutoPR job reaches <strong>Done (<code>pr_opened</code>)</strong> only when: (1) the repo is switched <strong>ON</strong> and within plan/cost limits (<strong>$1.00 max</strong>), (2) relevant codebase files are cloned and indexed, (3) a clean minimal patch is applied, (4) all tests pass inside the offline <code>--network=none</code> Docker sandbox within 3 attempts, and (5) the branch is pushed, the Pull Request is opened/updated, and usage is logged. If tests fail after 3 attempts or the job is cancelled, no branch or PR is created.
+      </div>
+    </section>
+
+    <section>
+      <h2>6. Final Sign-Off Checklist</h2>
+      <ul class="checklist">
+        <li><span class="box"></span><span><strong>Coded:</strong> Requirements met; <code>ruff check .</code>, <code>black --check .</code>, and <code>npm run lint</code> pass; migrations committed; zero hardcoded secrets.</span></li>
+        <li><span class="box"></span><span><strong>Tested:</strong> Unit &amp; regression tests pass (<code>python manage.py test</code>); Docker sandbox verification passes; frontend <code>npm run build</code> succeeds.</span></li>
+        <li><span class="box"></span><span><strong>Reviewed:</strong> Full diff inspected; PR includes summary and test evidence; all review feedback resolved and approved.</span></li>
+        <li><span class="box"></span><span><strong>Documented:</strong> Docstrings/comments, <code>README.md</code>, <code>.env</code> docs, and <code>docs/</code> user manuals updated to match the final change.</span></li>
+      </ul>
+    </section>
+
+    <footer class="doc-footer">
+      <span>AutoPR Engineering Standards &bull; Definition of Done</span>
+      <span>Coded &bull; Tested &bull; Reviewed &bull; Documented</span>
+    </footer>
+  </main>
+</body>
+</html>
