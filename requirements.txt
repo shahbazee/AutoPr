@@ -13,3 +13,4 @@ redis
 gunicorn
 psycopg[binary]
 python-decouple
+whitenoise
