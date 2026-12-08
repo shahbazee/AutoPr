@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 
-from .models import CreditBalance, UsageRecord
+from .models import CreditBalance, Plan, UsageRecord
 from .serializers import CreditBalanceSerializer, UsageRecordSerializer
 
 
@@ -38,4 +38,9 @@ class BalanceView(generics.RetrieveAPIView):
     serializer_class = CreditBalanceSerializer
 
     def get_object(self):
-        return get_object_or_404(CreditBalance, user=self.request.user)
+        plan = Plan.objects.filter(name="Free").first()
+        balance, _ = CreditBalance.objects.get_or_create(
+            user=self.request.user,
+            defaults={"plan": plan, "balance": 0}
+        )
+        return balance
