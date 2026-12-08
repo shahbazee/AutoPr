@@ -158,4 +158,4 @@ RAG_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 RAG_ENABLED = config("RAG_ENABLED", default=False, cast=bool)
 
 if RAG_ENABLED:
-    INSTALLED_APPS.append("ai_assistant")
+    INSTALLED_APPS.append("apps.ai_assistant")
