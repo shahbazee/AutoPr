@@ -10,3 +10,5 @@ requests
 drf-spectacular
 celery
 redis
+gunicorn
+psycopg[binary]

@@ -28,3 +28,6 @@ urlpatterns = [
     ),
     path("api/assistant/", include("apps.ai_assistant.urls")),
 ]
+
+if settings.RAG_ENABLED:
+    urlpatterns += [path("assistant/", include("ai_assistant.urls"))]
