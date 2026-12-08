@@ -31,4 +31,4 @@ urlpatterns = [
 ]
 
 if settings.RAG_ENABLED:
-    urlpatterns += [path("assistant/", include("ai_assistant.urls"))]
+    urlpatterns += [path("assistant/", include("apps.ai_assistant.urls"))]
