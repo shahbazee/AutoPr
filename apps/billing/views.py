@@ -1,3 +1,4 @@
+import calendar
 from datetime import date
 
 from django.shortcuts import get_object_or_404
@@ -46,8 +47,17 @@ class BalanceView(generics.RetrieveAPIView):
                 "max_concurrent_jobs": 1,
             },
         )
+        today = date.today()
+        period_start = today.replace(day=1)
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        period_end = today.replace(day=last_day)
         balance, _ = CreditBalance.objects.get_or_create(
             user=self.request.user,
-            defaults={"plan": plan, "balance": 0}
+            defaults={
+                "plan": plan,
+                "balance": 0,
+                "period_start": period_start,
+                "period_end": period_end,
+            },
         )
         return balance
