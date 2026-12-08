@@ -38,7 +38,6 @@ INSTALLED_APPS = [
     "apps.jobs",
     "apps.pull_request",
     "apps.billing",
-    "apps.ai_assistant",
 ]
 
 MIDDLEWARE = [
