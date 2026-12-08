@@ -38,7 +38,7 @@ class BalanceView(generics.RetrieveAPIView):
     serializer_class = CreditBalanceSerializer
 
     def get_object(self):
-        plan = Plan.objects.filter(name="Free").first()
+        plan, _ = Plan.objects.get_or_create(name="Free")
         balance, _ = CreditBalance.objects.get_or_create(
             user=self.request.user,
             defaults={"plan": plan, "balance": 0}
